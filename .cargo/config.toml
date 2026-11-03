@@ -1,0 +1,3 @@
+# The Rust GNU toolchain has no working dlltool of its own, so point it at LLVM's.
+[target.x86_64-pc-windows-gnu]
+rustflags = ["-Cdlltool=D:/DevTools-OMEN/rust/tools/llvm-dlltool.exe"]
