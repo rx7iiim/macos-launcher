@@ -2,6 +2,7 @@
 //! A macOS-style menu bar for Windows.
 
 mod gfx;
+mod icons;
 
 use windows::Win32::Foundation::*;
 use windows::Win32::System::Com::*;
