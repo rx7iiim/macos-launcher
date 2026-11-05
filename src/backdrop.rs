@@ -210,3 +210,28 @@ pub fn panel(p: &Panel, screen: &Surface, left: i32, top: i32, dark: bool) -> Ve
     }
     px
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn blur_keeps_flat_colour_and_spreads_a_point() {
+        let mut flat = vec![0x0040_80c0; 30 * 20];
+        blur(&mut flat, 30, 20, 4);
+        assert!(flat.iter().all(|p| *p == 0x0040_80c0));
+        let mut dot = vec![0; 21 * 21];
+        dot[10 * 21 + 10] = 0x00ff_ffff;
+        blur(&mut dot, 21, 21, 1);
+        assert!(dot[10 * 21 + 10] < 0x00ff_ffff && dot[10 * 21 + 11] > 0);
+        assert_eq!(dot[10 * 21 + 9], dot[10 * 21 + 11]);
+    }
+
+    #[test]
+    fn panel_distance_has_the_right_sign() {
+        let p = Panel { win: (100, 100), x: 10.0, y: 10.0, w: 80.0, h: 80.0, radius: 10.0, scale: 1.0 };
+        assert!(p.distance(50.0, 50.0, 0.0) < 0.0);
+        assert!(p.distance(10.5, 10.5, 0.0) > 0.0, "corner is cut");
+        assert!(p.distance(5.0, 50.0, 0.0) > 0.0);
+    }
+}
