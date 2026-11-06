@@ -2,6 +2,7 @@
 //! A macOS-style menu bar for Windows.
 
 mod backdrop;
+mod controls;
 mod gfx;
 mod icons;
 
