@@ -326,3 +326,48 @@ fn join(name: &str) -> Result<()> {
         WIN32_ERROR(WlanConnect(h, id, &p, None)).ok()
     })
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Only reads. Prints what this PC answers, without the names of networks.
+    #[test]
+    fn this_pc_answers_without_trouble() {
+        let _ = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) };
+        println!("sound {:?}", sound().map_err(|e| e.message()));
+        println!("brightness {:?}", brightness());
+        println!("wifi on {:?}", radio(RadioKind::WiFi).and_then(|r| r.State()).map_err(|e| e.message()));
+        println!("bluetooth on {:?}", radio(RadioKind::Bluetooth).and_then(|r| r.State()).map_err(|e| e.message()));
+        println!("song {}", song().is_some());
+        let nets = networks(false);
+        println!("networks {:?}", nets.as_ref().map(|n| n.len()).map_err(|e| e.message()));
+        for n in nets.unwrap_or_default() {
+            assert!(!n.name.is_empty() && (1..=3).contains(&n.bars));
+        }
+        assert!(sound().map_or(true, |s| (0.0..=1.0).contains(&s.0)));
+    }
+
+    /// Moves the sound and the brightness a little and puts them back.
+    #[test]
+    #[ignore = "changes the sound and brightness for a moment"]
+    fn sliders_really_work() {
+        let _ = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) };
+        let (volume, muted) = sound().unwrap();
+        let to = if volume > 0.5 { volume - 0.04 } else { volume + 0.04 };
+        carry_out(&Order::Volume(to)).unwrap();
+        let heard = sound().unwrap().0;
+        carry_out(&Order::Volume(volume)).unwrap();
+        carry_out(&Order::Mute(muted)).unwrap();
+        let light = brightness().unwrap();
+        carry_out(&Order::Brightness(light + 0.05)).unwrap();
+        std::thread::sleep(Duration::from_millis(300));
+        let seen = brightness().unwrap();
+        carry_out(&Order::Brightness(light)).unwrap();
+        std::thread::sleep(Duration::from_millis(300));
+        let after = (sound().unwrap(), brightness().unwrap());
+        println!("sound {volume} -> {heard} -> {:?}; brightness {light} -> {seen} -> {}", after.0, after.1);
+        assert!((heard - to).abs() < 0.01 && (seen - light - 0.05).abs() < 0.02);
+        assert!((after.0.0 - volume).abs() < 0.01 && after.0.1 == muted && (after.1 - light).abs() < 0.02);
+    }
+}
