@@ -5,6 +5,7 @@ mod backdrop;
 mod controls;
 mod gfx;
 mod icons;
+mod menus;
 mod sys;
 
 use windows::Win32::Foundation::*;
