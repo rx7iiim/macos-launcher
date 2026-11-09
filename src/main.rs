@@ -6,6 +6,7 @@ mod controls;
 mod gfx;
 mod icons;
 mod menus;
+mod panels;
 mod sys;
 
 use windows::Win32::Foundation::*;
