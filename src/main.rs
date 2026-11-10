@@ -878,3 +878,32 @@ fn main() -> Result<()> {
     }
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn cmd(on: bool) -> Item {
+        Item::Cmd { label: "x".into(), keys: "", act: Action::Lock, on }
+    }
+
+    #[test]
+    fn arrows_skip_separators_and_disabled_rows() {
+        let m = [cmd(true), Item::Sep, cmd(false), cmd(true)];
+        assert_eq!(step(&m, None, true), Some(0));
+        assert_eq!(step(&m, Some(0), true), Some(3));
+        assert_eq!(step(&m, Some(3), true), Some(0));
+        assert_eq!(step(&m, None, false), Some(3));
+        assert_eq!(step(&[Item::Sep], None, true), None);
+    }
+
+    #[test]
+    fn rows_are_found_by_position() {
+        let m = [cmd(true), Item::Sep, cmd(true)];
+        let p = Rect::new(24.0, 1.0, 200.0, 65.0);
+        assert_eq!(row_at(&m, p, 50.0, 1.0 + MENU_PAD + 1.0), Some(0));
+        assert_eq!(row_at(&m, p, 50.0, 1.0 + MENU_PAD + ROW_H + 1.0), Some(1));
+        assert_eq!(row_at(&m, p, 50.0, 1.0 + MENU_PAD + ROW_H + SEP_H + 1.0), Some(2));
+        assert_eq!(row_at(&m, p, 10.0, 10.0), None);
+    }
+}
