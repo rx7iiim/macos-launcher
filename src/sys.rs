@@ -793,6 +793,7 @@ pub fn set_taskbar_hidden(hide: bool) {
         std::fs::write(taskbar_note(), "Delete this file to hide the Windows taskbar again.\n")
     };
     show_taskbar(!hide);
+    crate::lay_out_again();
 }
 
 /// Puts the taskbar back when the Dock ends.
