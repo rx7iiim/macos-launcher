@@ -821,3 +821,72 @@ pub fn set_work_area(want: RECT) -> bool {
     }
     true
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn plain_icons_are_premultiplied_once() {
+        let mut px = [0x80ff_0000, 0xff12_3456, 0];
+        premultiply(&mut px);
+        assert_eq!(px, [0x8080_0000, 0xff12_3456, 0]);
+        premultiply(&mut px);
+        assert_eq!(px[0], 0x8080_0000);
+    }
+
+    #[test]
+    fn framed_icons_are_noticed() {
+        let mut i = Icon { px: vec![0; 48 * 48], w: 48, h: 48 };
+        assert!(!framed(&i));
+        i.px[24 * 48 + 24] = 0xffff_ffff;
+        for k in 0..48 {
+            for p in [k, 47 * 48 + k, k * 48, k * 48 + 47] {
+                i.px[p] = 0x2000_0000;
+            }
+        }
+        assert!(framed(&i));
+        assert!(!framed(&Icon { px: vec![!0; 48 * 48], w: 48, h: 48 }));
+    }
+
+    #[test]
+    fn modifiers_are_held_around_the_key() {
+        let a = b'A' as u16;
+        assert_eq!(sequence(&[CTRL, a]), [(CTRL, false), (a, false), (a, true), (CTRL, true)]);
+    }
+
+    #[test]
+    fn long_names_are_cut_on_a_character() {
+        assert_eq!(shorten("  Notepad.exe "), "Notepad");
+        assert_eq!(shorten(""), "App");
+        let s = shorten(&"é".repeat(50));
+        assert_eq!(s.chars().count(), 33);
+    }
+
+    #[test]
+    fn clock_reads_like_the_mac_one() {
+        let c = clock();
+        let (date, time) = c.split_once("  ").unwrap();
+        assert_eq!(date.split(' ').count(), 3, "{c}");
+        assert!(time.contains(':'), "{c}");
+    }
+
+    #[test]
+    fn dock_list_takes_paths_and_app_ids() {
+        let v = parse_list("\u{feff}# note = x\nA = Pkg_1!App\n\nB=C:\\x\\b.exe\nbroken\n = y\n");
+        assert_eq!(v, [("A".into(), "shell:AppsFolder\\Pkg_1!App".into()), ("B".into(), "C:\\x\\b.exe".into())]);
+    }
+
+    #[test]
+    fn windows_join_their_dock_item() {
+        let term = "shell:appsfolder\\microsoft.windowsterminal_8wekyb3d8bbwe!app";
+        let apps = "c:\\program files\\windowsapps\\";
+        assert!(same_app(term, &format!("{apps}microsoft.windowsterminal_1.24.1_x64__8wekyb3d8bbwe\\windowsterminal.exe")));
+        assert!(!same_app(term, &format!("{apps}microsoft.windowsnotepad_11.2_x64__8wekyb3d8bbwe\\notepad.exe")));
+        assert!(!same_app(term, "c:\\windows\\notepad.exe"));
+        let docker = "c:\\docker\\docker desktop.exe";
+        assert!(same_app(docker, "c:\\docker\\frontend\\docker desktop.exe"));
+        assert!(!same_app(docker, "c:\\docker2\\docker desktop.exe"));
+        assert!(!same_app(docker, "c:\\docker\\other.exe"));
+    }
+}
