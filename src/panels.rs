@@ -503,3 +503,67 @@ fn face(p: &Painter, x: f32, y: f32, radius: f32) -> Result<()> {
     p.dot(x, y, 1.2, WHITE);
     Ok(())
 }
+
+#[cfg(test)]
+pub mod tests {
+    use super::*;
+    use crate::controls::{Net as Network, Song as Tune};
+
+    #[test]
+    fn dates_fall_on_the_right_weekday() {
+        assert_eq!(weekday(2026, 12, 29), 2);
+        assert_eq!(weekday(2000, 2, 29), 2);
+        assert_eq!(weekday(2027, 1, 1), 5);
+        assert_eq!((days_in(2024, 2), days_in(2100, 2), days_in(2026, 12)), (29, 28, 31));
+    }
+
+    #[test]
+    fn parts_stay_inside_their_panel() {
+        let s = sample();
+        for kind in [Kind::Wifi, Kind::Control, Kind::Clock] {
+            for month in 0..12 {
+                let ui = Ui { month, ..Ui::new(kind) };
+                let (parts, h) = ui.parts(&s);
+                assert!(parts.iter().all(|(r, _)| r.x >= 0.0 && r.x + r.w <= ui.width() && r.y + r.h <= h), "{kind:?}");
+            }
+        }
+    }
+
+    fn sample() -> State {
+        let net = |name: &str, bars, known, joined| Network { name: name.into(), bars, locked: true, known, joined };
+        State {
+            wifi: Some(true),
+            bluetooth: Some(false),
+            nets: vec![net("Home", 3, true, true), net("Office", 2, true, false), net("Café", 1, false, false)],
+            volume: Some(0.6),
+            muted: false,
+            brightness: Some(0.2),
+            song: Some(Tune { title: "A Song".into(), artist: "An Artist".into(), playing: true }),
+        }
+    }
+
+    /// Draws the three panels side by side to PANELS_PREVIEW: `cargo test panels_preview -- --ignored`
+    #[test]
+    #[ignore = "writes a picture for a person to look at"]
+    fn panels_preview() {
+        *STATE.lock().unwrap() = sample();
+        let gfx = Gfx::new().unwrap();
+        let s = Surface::new(1560, 760).unwrap();
+        gfx.paint(&s, 1.5, &[], |p| {
+            p.fill(Rect::new(0.0, 0.0, 1040.0, 507.0), 0.0, rgba(0.30, 0.36, 0.45, 1.0));
+            let mut x = 20.0;
+            for kind in [Kind::Wifi, Kind::Control, Kind::Clock] {
+                let ui = Ui::new(kind);
+                let (w, h) = ui.size();
+                p.fill(Rect::new(x, 10.0, w, h), 18.0, rgba(0.17, 0.18, 0.20, 1.0));
+                ui.draw(p, x, 10.0, true)?;
+                x += w + 20.0;
+            }
+            Ok(())
+        })
+        .unwrap();
+        let mut raw = format!("{} {}\n", s.w, s.h).into_bytes();
+        raw.extend(s.pixels().iter().flat_map(|p| p.to_le_bytes()));
+        std::fs::write(std::env::var("PANELS_PREVIEW").unwrap(), raw).unwrap();
+    }
+}
