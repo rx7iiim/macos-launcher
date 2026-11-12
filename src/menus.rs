@@ -177,3 +177,28 @@ const QUIT: &str = "Quit Menu Bar and Dock";
 pub fn bar() -> Vec<Item> {
     vec![cmd(QUIT, "", Action::QuitBar)]
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_title_has_a_menu() {
+        for t in [Target::finder(), Target { hwnd: 1, pid: 1, name: "X".into(), finder: false }] {
+            for title in titles(&t) {
+                assert!(!named(title, &t).is_empty(), "{title}");
+            }
+        }
+    }
+
+    #[test]
+    fn nothing_is_sent_without_a_window() {
+        for title in titles(&Target::finder()) {
+            for i in named(title, &Target::finder()) {
+                if let Item::Cmd { act: Action::Keys(_), on, .. } = i {
+                    assert!(!on);
+                }
+            }
+        }
+    }
+}
