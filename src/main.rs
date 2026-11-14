@@ -5,6 +5,7 @@ mod backdrop;
 mod controls;
 mod gfx;
 mod icons;
+mod lights;
 mod menus;
 mod panels;
 mod sys;
@@ -754,6 +755,7 @@ unsafe extern "system" fn bar_proc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) ->
         }
         WM_CLOSE => {
             with(|a| a.close_menu());
+            lights::stop();
             let _ = unsafe { DestroyWindow(h) };
         }
         WM_DESTROY => unsafe {
@@ -857,6 +859,7 @@ fn main() -> Result<()> {
         SetTimer(Some(bar), TIMER, 1000, None);
         // Its first look at the radios takes a moment; have it done before a panel opens.
         controls::send(controls::Order::Rest);
+        lights::start();
         sys::watch_network(bar.0 as isize, MSG_REFRESH);
         let hook = SetWinEventHook(
             EVENT_SYSTEM_FOREGROUND,
