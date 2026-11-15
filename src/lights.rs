@@ -666,3 +666,81 @@ pub fn stop() {
         let _ = thread.join();
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const FRAME: RECT = RECT { left: 0, top: 0, right: 1000, bottom: 600 };
+
+    /// A window whose buttons are 46 wide and 30 high.
+    fn native(x: i32, y: i32) -> Option<u32> {
+        Some(match 1000 - x {
+            _ if y >= 30 => 1,
+            1..=46 => HTCLOSE,
+            47..=92 => HTMAXBUTTON,
+            93..=138 => HTMINBUTTON,
+            _ => HTCAPTION,
+        })
+    }
+
+    #[test]
+    fn native_buttons_are_found_exactly() {
+        let s = probe(FRAME, 1.0, native).unwrap();
+        assert_eq!((s.w, s.h), (138, 30));
+        assert_eq!(s.buttons, [Button::Close, Button::Minimize, Button::Zoom]);
+    }
+
+    #[test]
+    fn drawn_size_is_used_only_beside_plain_title_bar() {
+        let drawn = RECT { left: 862, top: 0, right: 999, bottom: 31 };
+        let narrow = Spot { w: 105, h: 29, buttons: vec![Button::Close] };
+        let after = |beside, drawn| {
+            let mut s = narrow.clone();
+            widen(&mut s, FRAME, drawn, 1.0, beside);
+            (s.w, s.h)
+        };
+        assert_eq!(after(Some(HTCAPTION), drawn), (138, 31));
+        // An app's own control sits there.
+        assert_eq!(after(Some(HTCLIENT), drawn), (105, 29));
+        assert_eq!(after(Some(HTCAPTION), RECT::default()), (105, 29));
+    }
+
+    #[test]
+    fn windows_without_buttons_or_answers_are_left_alone() {
+        assert_eq!(probe(FRAME, 1.0, |_, _| Some(1)), None);
+        assert_eq!(probe(FRAME, 1.0, |_, _| None), None);
+    }
+
+    #[test]
+    fn a_dialog_gets_only_its_close_button() {
+        let s = probe(FRAME, 1.0, |x, y| native(x, y).filter(|c| *c == HTCLOSE).or(Some(HTCAPTION))).unwrap();
+        assert_eq!((s.w, s.buttons), (46, vec![Button::Close]));
+    }
+
+    #[test]
+    fn each_light_answers_at_its_centre() {
+        let all = [Button::Close, Button::Minimize, Button::Zoom];
+        for (i, b) in all.iter().enumerate() {
+            assert_eq!(button_at(&all, 138.0, centre(i, 3, 138.0)), Some(*b));
+        }
+        assert_eq!(button_at(&all, 138.0, 10.0), None);
+        assert_eq!(button_at(&[Button::Close], 30.0, 15.0), Some(Button::Close));
+    }
+
+    #[test]
+    fn stray_pixels_take_the_title_bar_colour() {
+        let mut c = vec![0x0020_2020; 9];
+        c[4] = 0x00ff_ffff;
+        clean(&mut c);
+        assert!(c.iter().all(|p| *p == 0xff20_2020));
+    }
+
+    #[test]
+    fn the_round_corner_stays_clear() {
+        let px = cover(&[0xffff_ffff; 30], 40, 8.0, 1.0);
+        assert_eq!(px[39] >> 24, 0);
+        assert_eq!(px[15 * 40 + 20] >> 24, 255);
+        assert_eq!(cover(&[0xffff_ffff; 30], 40, 0.0, 1.0)[39] >> 24, 255);
+    }
+}
