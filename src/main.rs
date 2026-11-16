@@ -9,6 +9,7 @@ mod icons;
 mod lights;
 mod menus;
 mod panels;
+mod popup;
 mod sys;
 
 use gfx::*;
