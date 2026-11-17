@@ -4,6 +4,7 @@
 mod backdrop;
 mod chrome;
 mod controls;
+mod files;
 mod gfx;
 mod icons;
 mod lights;
