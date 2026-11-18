@@ -1,6 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 //! A macOS-style menu bar for Windows.
 
+mod art;
 mod backdrop;
 mod chrome;
 mod controls;
