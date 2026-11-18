@@ -551,3 +551,91 @@ pub fn open(owner: HWND, path: &str) {
     let folder = Path::new(path).parent().map(HSTRING::from).unwrap_or_default();
     unsafe { ShellExecuteW(Some(owner), None, &HSTRING::from(path), None, &folder, SW_SHOWNORMAL) };
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_programs_count_as_apps() {
+        assert!(is_app("Terminal", "Microsoft.WindowsTerminal_8wekyb3d8bbwe!App"));
+        assert!(is_app("FIFA", "D:\\FIFA 26\\FIFA26.exe"));
+        assert!(!is_app("Node.js website", "https://nodejs.org/"));
+        assert!(!is_app("htdocs", "D:\\xampp\\htdocs"));
+        assert!(!is_app("TeraBox", "D:\\TeraBox\\uninst.exe"));
+        assert!(!is_app("Uninstall Sideloadly", "D:\\Sideloadly\\Remove.exe"));
+    }
+
+    #[test]
+    fn sizes_read_like_the_mac() {
+        for (n, t) in [
+            (0, "Zero KB"),
+            (512, "512 bytes"),
+            (1000, "1 KB"),
+            (4_240_000, "4.2 MB"),
+            (999_600, "1.0 MB"),
+            (230_120_000_000, "230 GB"),
+            (1_500_000_000, "1.50 GB"),
+        ] {
+            assert_eq!(size_text(n), t);
+        }
+    }
+
+    #[test]
+    fn places_survive_being_written_down() {
+        for p in [Place::Dir(home()), Place::Computer, Place::Apps] {
+            assert_eq!(Place::parse(&p.text()), Some(p));
+        }
+        assert_eq!(Place::parse("::{26EE0668-A00A-44D7-9371-BEB064C98683}"), None);
+        assert_eq!(Place::parse("shell:RecycleBinFolder"), None);
+        assert_eq!(Place::parse("ms-settings:"), None);
+        assert_eq!(Place::Dir("C:\\Users".into()).up(), Some(Place::Dir("C:\\".into())));
+        assert_eq!(Place::Dir("C:\\".into()).up(), Some(Place::Computer));
+    }
+
+    #[test]
+    fn kinds_follow_the_name() {
+        assert_eq!(kind_of("a.PNG", 0), Kind::Picture);
+        assert_eq!(kind_of("a.png", FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS.0), Kind::File);
+        assert_eq!(kind_of("a.png", FILE_ATTRIBUTE_DIRECTORY.0), Kind::Folder);
+        assert_eq!(kind_of("notes", 0), Kind::File);
+        assert_eq!(extension(".gitignore"), "");
+        assert_eq!(natural("file 2", "file 10"), std::cmp::Ordering::Less);
+    }
+
+    /// Everything here happens in a fresh folder of its own under the temp folder.
+    #[test]
+    fn files_are_copied_moved_renamed_and_made() {
+        unsafe { OleInitialize(None) }.unwrap();
+        let root = std::env::temp_dir().join(format!("finder-test-{}", std::process::id()));
+        std::fs::create_dir(&root).unwrap();
+        let s = |p: &Path| p.to_string_lossy().into_owned();
+        let none = HWND::default();
+        assert_eq!(new_folder(&root).unwrap(), "untitled folder");
+        assert_eq!(new_folder(&root).unwrap(), "untitled folder 2");
+        let (a, sub) = (root.join("a.txt"), root.join("untitled folder"));
+        std::fs::write(&a, "one").unwrap();
+        bring(none, &[s(&a)], &sub, false).unwrap();
+        assert!(a.exists() && sub.join("a.txt").exists());
+        // Copying beside the original keeps both; moving onto itself does nothing.
+        bring(none, &[s(&a)], &root, false).unwrap();
+        bring(none, &[s(&a)], &root, true).unwrap();
+        assert_eq!(std::fs::read_dir(&root).unwrap().count(), 4);
+        rename(none, &s(&a), "b.txt").unwrap();
+        assert_eq!(std::fs::read_to_string(root.join("b.txt")).unwrap(), "one");
+        bring(none, &[s(&root.join("b.txt"))], &sub, true).unwrap();
+        assert!(!root.join("b.txt").exists() && sub.join("b.txt").exists());
+        assert_eq!(paths_in(&data(&[s(&sub)]).unwrap()), [s(&sub)]);
+        let found = list(&Place::Found(root.clone(), "B.T".into()), || false).unwrap();
+        assert_eq!(found.iter().map(|e| e.name.as_str()).collect::<Vec<_>>(), ["b.txt"]);
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn forward_slashes_mean_the_same_folder() {
+        let dir = std::env::temp_dir();
+        let text = dir.to_string_lossy().replace('\\', "/");
+        let Some(Place::Dir(p)) = Place::parse(&text) else { panic!("{text}") };
+        assert!(p == dir && !p.to_string_lossy().contains('/'));
+    }
+}
