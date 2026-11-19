@@ -262,3 +262,27 @@ pub fn fills_square(px: &[u32], w: i32, h: i32) -> bool {
     [0.06, 0.94].iter().all(|e| [0.3, 0.5, 0.7].iter().all(|m| solid(*e, *m) && solid(*m, *e)))
         && [(0.12, 0.12), (0.88, 0.12), (0.12, 0.88), (0.88, 0.88)].iter().all(|c| solid(c.0, c.1))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn windows_apps_get_their_mac_counterpart() {
+        assert_eq!(for_app("c:\\windows\\system32\\notepad.exe"), Some(Art::Notes));
+        assert_eq!(for_app("c:\\program files\\windowsapps\\x\\windowsterminal.exe"), Some(Art::Terminal));
+        let settings = "shell:appsfolder\\windows.immersivecontrolpanel_cw5n1h2txyewy!microsoft.windows";
+        assert_eq!(for_app(settings), Some(Art::Settings));
+        assert_eq!(for_app("c:\\program files\\brave\\brave.exe"), None);
+        assert_eq!(for_app(""), None);
+    }
+
+    #[test]
+    fn only_square_icons_go_without_a_tile() {
+        assert!(fills_square(&[0xffff_0000; 400], 20, 20));
+        let circle: Vec<u32> = (0..400)
+            .map(|i| if ((i % 20) as f32 - 9.5).hypot((i / 20) as f32 - 9.5) < 9.6 { 0xffff_0000 } else { 0 })
+            .collect();
+        assert!(!fills_square(&circle, 20, 20));
+    }
+}
