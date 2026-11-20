@@ -1,11 +1,13 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 //! A macOS-style menu bar for Windows.
 
+mod apps;
 mod art;
 mod backdrop;
 mod chrome;
 mod controls;
 mod files;
+mod finder;
 mod gfx;
 mod icons;
 mod lights;
@@ -13,6 +15,7 @@ mod menus;
 mod panels;
 mod popup;
 mod sys;
+mod takeover;
 
 use gfx::*;
 use menus::Item;
@@ -69,6 +72,7 @@ enum Slot {
     Title(usize),
     Battery,
     Network,
+    Search,
     Control,
     Clock,
     /// The bar's own right-click menu.
@@ -199,6 +203,7 @@ impl App {
         };
         right(Slot::Clock, title(&self.clock, false));
         right(Slot::Control, icons::CONTROL_W + 18.0);
+        right(Slot::Search, icons::SEARCH_W + 18.0);
         right(Slot::Network, icons::WIFI_W + 18.0);
         if self.battery.is_some() {
             right(Slot::Battery, icons::BATTERY_W + 18.0);
@@ -225,6 +230,7 @@ impl App {
                     Slot::Title(i) => label(names[*i], false)?,
                     Slot::Clock => label(&self.clock, false)?,
                     Slot::Control => icons::control_center(p, r.x + 9.0, cy, ink)?,
+                    Slot::Search => icons::search(p, r.x + 9.0, cy, ink),
                     Slot::Network => {
                         let bars = if self.network.name.is_empty() { 0 } else { self.network.bars };
                         icons::wifi(p, r.x + 9.0, cy, bars, ink)?
@@ -271,7 +277,7 @@ impl App {
             Slot::Title(i) => menus::named(menus::titles(&self.target)[i], &self.target),
             Slot::Battery => self.battery.as_ref().map(menus::battery).unwrap_or_default(),
             Slot::Context => menus::bar(),
-            Slot::Network | Slot::Control | Slot::Clock | Slot::Dock => Vec::new(),
+            Slot::Search | Slot::Network | Slot::Control | Slot::Clock | Slot::Dock => Vec::new(),
         }
     }
 
@@ -519,13 +525,14 @@ impl App {
     fn press_bar(&mut self, x: i32, y: i32) -> Option<(Action, Target)> {
         let slot = self.slot_at(x, y);
         let same = self.open.as_ref().is_some_and(|o| Some(o.slot) == slot);
+        let direct = (slot == Some(Slot::Search)).then_some(Action::Search);
         match slot {
-            Some(slot) if !same => {
+            Some(slot) if !same && direct.is_none() => {
                 let _ = self.open_menu(slot, 0.0);
             }
             _ => self.close_menu(),
         }
-        None
+        direct.map(|a| (a, self.target.clone()))
     }
 
     /// While a menu is open, pointing at another title switches to it.
@@ -560,7 +567,7 @@ impl App {
             k @ (VK_LEFT | VK_RIGHT) if !matches!(current, Slot::Context | Slot::Dock) => {
                 // Slots run left to right first, then right to left; order them by position.
                 let mut all: Vec<_> =
-                    self.slots.clone();
+                    self.slots.iter().filter(|s| s.0 != Slot::Search).copied().collect();
                 all.sort_by(|a, b| a.1.x.total_cmp(&b.1.x));
                 let i = all.iter().position(|s| s.0 == current)?;
                 let n = all.len();
@@ -741,6 +748,7 @@ unsafe extern "system" fn bar_proc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) ->
             });
         }
         MSG_KEY => perform(with(|a| a.key(wp.0 as u16)).flatten()),
+        finder::MSG_LET_EXPLORER => takeover::let_explorer(),
         MSG_DISMISS => {
             with(|a| a.close_menu());
         }
@@ -760,6 +768,8 @@ unsafe extern "system" fn bar_proc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) ->
         WM_CLOSE => {
             with(|a| a.close_menu());
             lights::stop();
+            takeover::stop();
+            finder::leave();
             let _ = unsafe { DestroyWindow(h) };
         }
         WM_DESTROY => unsafe {
@@ -843,6 +853,12 @@ fn window(class: PCWSTR, title: PCWSTR, proc: WNDPROC) -> Result<HWND> {
 }
 
 fn main() -> Result<()> {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    if let [what, place, rest @ ..] = args.as_slice()
+        && what == "--finder"
+    {
+        return finder::main(place, rest.iter().any(|a| a == "--quiet"));
+    }
     unsafe {
         let _once = CreateMutexW(None, false, w!("Local\\MacMenuBarForWindows"))?;
         if GetLastError() == ERROR_ALREADY_EXISTS {
@@ -864,6 +880,8 @@ fn main() -> Result<()> {
         // Its first look at the radios takes a moment; have it done before a panel opens.
         controls::send(controls::Order::Rest);
         lights::start();
+        takeover::start();
+        finder::get_ready();
         sys::watch_network(bar.0 as isize, MSG_REFRESH);
         let hook = SetWinEventHook(
             EVENT_SYSTEM_FOREGROUND,

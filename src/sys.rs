@@ -298,6 +298,8 @@ pub enum Action {
     ShutDown,
     LogOut,
     QuitBar,
+    /// Our search field in the middle of the screen.
+    Search,
     /// Brings one window forward.
     Show(isize),
     /// Every window of the app that owns this one.
@@ -306,6 +308,8 @@ pub enum Action {
     EmptyTrash,
     /// Hides the Windows taskbar, or shows it again.
     Taskbar(bool),
+    /// Whether folders open in our Finder instead of File Explorer.
+    Finder(bool),
 }
 
 pub const CTRL: u16 = VK_CONTROL.0;
@@ -375,6 +379,12 @@ fn shutdown(arg: &[&str]) {
 }
 
 pub fn open(what: &str) {
+    if crate::takeover::wanted()
+        && let Some(place) = crate::files::Place::parse(what)
+        && crate::finder::show(&place, "")
+    {
+        return;
+    }
     unsafe { ShellExecuteW(None, w!("open"), &HSTRING::from(what), None, None, SW_SHOWNORMAL) };
 }
 
@@ -384,6 +394,7 @@ pub fn run(a: Action, t: &Target) {
     unsafe {
         match a {
             Action::QuitBar => {}
+            Action::Search => crate::finder::show_search(),
             Action::Open(what) => {
                 open(what);
             }
@@ -439,6 +450,7 @@ pub fn run(a: Action, t: &Target) {
                 let _ = SHEmptyRecycleBinW(None, None, 0);
             }
             Action::Taskbar(hide) => set_taskbar_hidden(hide),
+            Action::Finder(on) => crate::takeover::set_wanted(on),
             Action::Lock => {
                 let _ = LockWorkStation();
             }
