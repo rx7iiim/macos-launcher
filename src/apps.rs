@@ -603,7 +603,10 @@ fn act(h: HWND, t: Option<Then>) {
     match t {
         Some(Then::Close) => close(h),
         Some(Then::Open(path)) => {
-            files::open(h, &path);
+            match crate::settings::page_for(&path) {
+                Some(page) => crate::settings::show(page),
+                None => files::open(h, &path),
+            }
             close(h);
         }
         Some(Then::Files(q)) => {

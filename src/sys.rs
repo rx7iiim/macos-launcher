@@ -379,6 +379,9 @@ fn shutdown(arg: &[&str]) {
 }
 
 pub fn open(what: &str) {
+    if let Some(page) = crate::settings::page_for(what) {
+        return crate::settings::show(page);
+    }
     if crate::takeover::wanted()
         && let Some(place) = crate::files::Place::parse(what)
         && crate::finder::show(&place, "")

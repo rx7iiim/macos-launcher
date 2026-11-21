@@ -14,6 +14,7 @@ mod lights;
 mod menus;
 mod panels;
 mod popup;
+mod settings;
 mod sys;
 mod takeover;
 
@@ -858,6 +859,11 @@ fn main() -> Result<()> {
         && what == "--finder"
     {
         return finder::main(place, rest.iter().any(|a| a == "--quiet"));
+    }
+    if let [what, page, rest @ ..] = args.as_slice()
+        && what == "--settings"
+    {
+        return settings::main(page, rest.iter().any(|a| a == "--quiet"));
     }
     unsafe {
         let _once = CreateMutexW(None, false, w!("Local\\MacMenuBarForWindows"))?;
