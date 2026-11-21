@@ -2282,3 +2282,116 @@ pub fn main(text: &str, quiet: bool) -> Result<()> {
     }
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn entry(name: &str, kind: Kind, size: u64) -> Entry {
+        Entry { name: name.into(), path: name.into(), kind, size, time: size, hidden: false }
+    }
+
+    #[test]
+    fn folders_come_first_in_every_order() {
+        let (a, b, d) = (entry("a", Kind::File, 5), entry("b10", Kind::File, 9), entry("z", Kind::Folder, 0));
+        for col in [Col::Name, Col::Date, Col::Size, Col::Kind] {
+            for down in [false, true] {
+                assert!(compare(&d, &a, (col, down)).is_lt(), "{col:?} {down}");
+            }
+        }
+        assert!(compare(&a, &b, (Col::Size, true)).is_gt());
+        assert!(compare(&entry("b2", Kind::File, 0), &b, (Col::Name, false)).is_lt());
+    }
+
+    #[test]
+    fn columns_fill_the_width_without_overlap() {
+        for w in [420.0, 720.0, 1800.0] {
+            let c = columns(w);
+            assert!(c.windows(2).all(|p| (p[0].1 + p[0].2 - p[1].1).abs() < 0.01));
+            let (n, each) = grid(w);
+            assert!(n >= 1 && each >= CELL.0 && (n as f32 * each - (w - 24.0)).abs() < 0.1);
+        }
+    }
+
+    /// Moves and copies real files in a new folder, through an invisible window.
+    #[test]
+    fn dropped_files_arrive() {
+        unsafe { OleInitialize(None) }.unwrap();
+        register().unwrap();
+        QUIET.set(true);
+        let dir = std::env::temp_dir().join(format!("menubar-drop-{}", std::process::id()));
+        let (from, to) = (dir.join("from"), dir.join("to"));
+        std::fs::create_dir_all(&from).unwrap();
+        std::fs::create_dir_all(to.join("inner")).unwrap();
+        std::fs::write(from.join("a.txt"), "a").unwrap();
+        std::fs::write(from.join("b.txt"), "b").unwrap();
+        let h = create(Place::Dir(to.clone()), None).unwrap();
+        let pump = |done: &dyn Fn() -> bool| {
+            let start = Instant::now();
+            while !done() && start.elapsed().as_secs() < 10 {
+                let mut m = MSG::default();
+                while unsafe { PeekMessageW(&mut m, None, 0, 0, PM_REMOVE) }.as_bool() {
+                    unsafe { DispatchMessageW(&m) };
+                }
+                std::thread::sleep(std::time::Duration::from_millis(10));
+            }
+            assert!(done());
+        };
+        pump(&|| with(h, |w| w.shown.len()) == Some(1));
+        let drop = |file: &str, keys, x: f32, y: f32| {
+            let target: IDropTarget = Drops { window: h.0 as isize, paths: Mutex::default() }.into();
+            let data = files::data(&[from.join(file).to_string_lossy().into()]).unwrap();
+            let s = with(h, |w| w.scale).unwrap();
+            let mut p = POINT { x: (x * s) as i32, y: (y * s) as i32 };
+            let _ = unsafe { ClientToScreen(h, &mut p) };
+            let at = POINTL { x: p.x, y: p.y };
+            let mut e = DROPEFFECT_COPY | DROPEFFECT_MOVE;
+            unsafe {
+                target.DragEnter(&data, keys, at, &mut e).unwrap();
+                target.Drop(&data, keys, at, &mut e).unwrap();
+            }
+        };
+        // On the empty part with Ctrl: a copy into this folder.
+        drop("a.txt", MK_CONTROL, 600.0, 400.0);
+        pump(&|| to.join("a.txt").exists());
+        assert!(from.join("a.txt").exists());
+        // On the folder's icon: moved into it.
+        drop("b.txt", MODIFIERKEYS_FLAGS(0), 200.0 + 12.0 + 58.0, 102.0);
+        pump(&|| to.join("inner\\b.txt").exists() && !from.join("b.txt").exists());
+        let _ = unsafe { DestroyWindow(h) };
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// Draws a folder to files named after FINDER_PREVIEW, without showing a window:
+    /// `cargo test finder_preview -- --ignored`
+    #[test]
+    #[ignore = "writes pictures for a person to look at"]
+    fn finder_preview() {
+        unsafe { OleInitialize(None) }.unwrap();
+        let out = std::env::var("FINDER_PREVIEW").unwrap();
+        let place = Place::parse(&std::env::var("FINDER_PLACE").unwrap()).unwrap();
+        for (view, dark) in [(View::Icons, true), (View::List, true), (View::Icons, false)] {
+            let mut w = Window::new(HWND::default(), place.clone()).unwrap();
+            (w.view, w.dark, w.active) = (view, dark, true);
+            w.scale = 1.5;
+            w.size = (920.0, 560.0);
+            w.surface = Surface::new(1380, 840).unwrap();
+            w.load();
+            let start = Instant::now();
+            while start.elapsed().as_millis() < 2500 {
+                w.read_news();
+                w.ask();
+                std::thread::sleep(std::time::Duration::from_millis(50));
+            }
+            if w.shown.len() > 2 {
+                w.pick(2, false, false);
+            }
+            let t = Instant::now();
+            w.paint().unwrap();
+            println!("{view:?} dark={dark}: {} things, drawn in {:?}", w.shown.len(), t.elapsed());
+            let mut raw = format!("{} {}\n", w.surface.w, w.surface.h).into_bytes();
+            raw.extend(w.surface.pixels().iter().flat_map(|p| p.to_le_bytes()));
+            std::fs::write(format!("{out}-{view:?}-{dark}.raw"), raw).unwrap();
+        }
+    }
+}
