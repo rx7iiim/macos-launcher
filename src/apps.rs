@@ -784,3 +784,71 @@ pub fn toggle(search: bool) -> Result<Option<HWND>> {
         Ok(Some(h))
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_letter_code_is_undone() {
+        assert_eq!(decode("Zvpebfbsg.Cnvag_8jrxlo3q8oojr!Ncc"), "microsoft.paint_8wekyb3d8bbwe!app");
+    }
+
+    #[test]
+    fn typed_text_is_safe_in_an_address() {
+        assert_eq!(escape("a b&c=é"), "a%20b%26c%3D%C3%A9");
+    }
+
+    #[test]
+    fn better_matches_come_first() {
+        assert_eq!(rank("Visual Studio Code", "vis"), Some(0));
+        assert_eq!(rank("Visual Studio Code", "code"), Some(1));
+        assert_eq!(rank("Visual Studio Code", "tudio"), Some(2));
+        assert_eq!(rank("Visual Studio Code", "word"), None);
+    }
+
+    #[test]
+    fn apps_find_their_category() {
+        let kind = |n, id| kind_of(n, id).map(|k| KINDS[k].0);
+        assert_eq!(kind("Microsoft Teams", "MSTeams_8wekyb3d8bbwe!MSTeams"), Some("Social"));
+        assert_eq!(kind("Terminal", "Microsoft.WindowsTerminal_8wekyb3d8bbwe!App"), Some("Developer"));
+        assert_eq!(kind("Qwxyz", "a"), None);
+    }
+
+    /// Draws the window to files named after APPS_PREVIEW: `cargo test apps_preview -- --ignored`
+    #[test]
+    #[ignore = "writes pictures for a person to look at"]
+    fn apps_preview() {
+        let _ = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) };
+        let out = std::env::var("APPS_PREVIEW").unwrap();
+        let screen = Surface::new(1170, 1020).unwrap();
+        let g = Gfx::new().unwrap();
+        let (a, b) = (rgba(0.95, 0.55, 0.35, 1.0), rgba(0.15, 0.25, 0.65, 1.0));
+        g.paint(&screen, 1.5, &[], |p| p.fill_gradient(Rect::new(0.0, 0.0, 780.0, 680.0), 0.0, a, b)).unwrap();
+        let t = Instant::now();
+        refresh(1.5);
+        while t.elapsed().as_secs() < 30 {
+            std::thread::sleep(Duration::from_millis(100));
+            let v = APPS.lock().unwrap();
+            if !v.is_empty() && v.iter().filter(|a| a.icon.is_some()).count() * 10 > v.len() * 9 {
+                break;
+            }
+        }
+        println!("{} apps ready after {:?}", APPS.lock().unwrap().len(), t.elapsed());
+        let mut sheets = [false, true].map(|search| {
+            let copy = Surface::new(1170, 1020).unwrap();
+            g.paint(&copy, 1.0, screen.pixels(), |_| Ok(())).unwrap();
+            Sheet::new(HWND::default(), 1.5, H, copy, (0, 0), search).unwrap()
+        });
+        for (name, query, n) in [("all", "", 0), ("search", "s", 0), ("spot", "not", 1)] {
+            let s = &mut sheets[n];
+            s.change(query.into());
+            let t = Instant::now();
+            s.draw().unwrap();
+            println!("{name}: {} shown, drawn in {:?}", s.items.len(), t.elapsed());
+            let mut raw = format!("{} {}\n", s.surface.w, s.surface.h).into_bytes();
+            raw.extend(s.surface.pixels().iter().flat_map(|p| p.to_le_bytes()));
+            std::fs::write(format!("{out}-{name}.raw"), raw).unwrap();
+        }
+    }
+}
