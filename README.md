@@ -2,6 +2,13 @@
 
 A macOS-style menu bar, Dock and window buttons for Windows 11, written in Rust with Win32 and Direct2D.
 
+## Panels
+
+- **Wi-Fi**: the switch and the networks nearby. A network that Windows already knows is joined with a click; for a new one, Windows' own list opens to ask for the password.
+- **Control Center**: Wi-Fi, Bluetooth, the current song, screen brightness and sound. Focus, screen mirroring, sharing, screenshot and calculator open the Windows tool. Brightness works on the laptop's own screen only.
+- **Clock**: a clock, the date and a calendar. **Show Notifications** opens the Windows notification center.
+- **Search**: finds apps as you type. The last two rows look for files in the Finder and search Google.
+
 ## Window buttons
 
 Red closes, yellow minimizes, and green maximizes or restores. They cover each app's own buttons at the top right, because the top left of many apps holds tabs or menus. Point at them to see their symbols. They turn grey in windows that are not active.
