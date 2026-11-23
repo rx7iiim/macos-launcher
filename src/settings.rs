@@ -1099,3 +1099,63 @@ pub fn main(page: &str, quiet: bool) -> Result<()> {
     }
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn our_menus_lead_to_pages_that_exist() {
+        for what in ["ms-settings:", "ms-settings:about", "ms-settings:network-wifi", "ms-settings:powersleep"] {
+            let name = page_for(what).unwrap();
+            assert!(PAGES.iter().any(|e| e.1 == name), "{name}");
+        }
+        assert_eq!(page_for("ms-settings:quiethours"), None);
+        assert_eq!(page_for("notepad.exe"), None);
+    }
+
+    #[test]
+    fn every_page_has_something_on_it() {
+        let about = About::read();
+        let s = STATE.lock().unwrap().clone();
+        for e in PAGES {
+            assert!(groups(e.0, &s, &about).iter().any(|g| !g.1.is_empty()), "{}", e.1);
+        }
+    }
+
+    #[test]
+    fn this_pc_is_described() {
+        let a = About::read();
+        assert!(!a.name.is_empty() && !a.processor.is_empty() && !a.disks.is_empty());
+        assert!(a.windows.starts_with('1') && a.memory != "0 GB");
+    }
+
+    #[test]
+    fn levels_are_within_bounds() {
+        let s = STATE.lock().unwrap().clone();
+        for l in [Level::Mouse, Level::KeyRate, Level::KeyDelay] {
+            assert!((0.0..=1.0).contains(&level(l, &s)), "{l:?}");
+        }
+    }
+
+    /// Draws some pages to SETTINGS_PREVIEW-<n>.raw: `cargo test settings_preview -- --ignored`
+    #[test]
+    #[ignore = "writes pictures for a person to look at"]
+    fn settings_preview() {
+        let to = std::env::var("SETTINGS_PREVIEW").unwrap();
+        let _ = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) };
+        let mut w = Window::new(HWND::default(), Page::General).unwrap();
+        (w.scale, w.active) = (1.0, true);
+        w.surface = Surface::new(SIZE.0 as i32 * 2, SIZE.1 as i32 * 2).unwrap();
+        w.scale = 2.0;
+        let pages = [Page::General, Page::Appearance, Page::Sound, Page::Dock, Page::Keyboard, Page::Wallpaper];
+        for (n, page) in pages.into_iter().enumerate() {
+            w.page = page;
+            w.dark = n != 2;
+            w.paint().unwrap();
+            let mut raw = format!("{} {}\n", w.surface.w, w.surface.h).into_bytes();
+            raw.extend(w.surface.pixels().iter().flat_map(|p| p.to_le_bytes()));
+            std::fs::write(format!("{to}-{n}.raw"), raw).unwrap();
+        }
+    }
+}
