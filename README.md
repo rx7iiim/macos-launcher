@@ -15,6 +15,10 @@ Folders open in a Finder window instead of File Explorer. It has a sidebar, icon
 
 When another program opens a folder in File Explorer, that window is visible for a moment before the Finder replaces it. The Recycle Bin, ZIP files, the Control Panel and Explorer windows with several tabs stay in File Explorer. To use File Explorer for everything, switch off **Open Folders in Finder** in System Settings, under Desktop & Dock, or right-click the Dock's divider.
 
+## Apps
+
+The Apps icon in the Dock opens a window with every installed app, a search field and categories. Windows does not say what kind of app something is, so the categories are guessed from the names.
+
 ## Window buttons
 
 Red closes, yellow minimizes, and green maximizes or restores. They cover each app's own buttons at the top right, because the top left of many apps holds tabs or menus. Point at them to see their symbols. They turn grey in windows that are not active.
