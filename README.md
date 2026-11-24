@@ -9,6 +9,12 @@ A macOS-style menu bar, Dock and window buttons for Windows 11, written in Rust 
 - **Clock**: a clock, the date and a calendar. **Show Notifications** opens the Windows notification center.
 - **Search**: finds apps as you type. The last two rows look for files in the Finder and search Google.
 
+## Finder
+
+Folders open in a Finder window instead of File Explorer. It has a sidebar, icon and list views, search, renaming, copying, moving and deleting to the Recycle Bin.
+
+When another program opens a folder in File Explorer, that window is visible for a moment before the Finder replaces it. The Recycle Bin, ZIP files, the Control Panel and Explorer windows with several tabs stay in File Explorer. To use File Explorer for everything, switch off **Open Folders in Finder** in System Settings, under Desktop & Dock, or right-click the Dock's divider.
+
 ## Window buttons
 
 Red closes, yellow minimizes, and green maximizes or restores. They cover each app's own buttons at the top right, because the top left of many apps holds tabs or menus. Point at them to see their symbols. They turn grey in windows that are not active.
