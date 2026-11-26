@@ -6,6 +6,7 @@ mod art;
 mod backdrop;
 mod chrome;
 mod controls;
+mod dock;
 mod files;
 mod finder;
 mod gfx;
@@ -640,6 +641,7 @@ fn reserve(hwnd: HWND, edge: u32, monitor: RECT, h: i32, current: &mut RECT) {
 fn lay_out_again() {
     with(|a| a.reserved = RECT::default());
     post(BAR.load(Relaxed), MSG_LAYOUT, 0, 0);
+    dock::lay_out_again();
 }
 
 fn post(h: isize, msg: u32, wp: usize, lp: isize) {
@@ -707,6 +709,7 @@ unsafe extern "system" fn key_hook(code: i32, wp: WPARAM, lp: LPARAM) -> LRESULT
 
 unsafe extern "system" fn on_focus(_: HWINEVENTHOOK, _: u32, h: HWND, _: i32, _: i32, _: u32, _: u32) {
     post(BAR.load(Relaxed), MSG_FOCUS, h.0 as usize, 0);
+    post(dock::HWND_DOCK.load(Relaxed), dock::MSG_REFRESH, 0, 0);
 }
 
 unsafe extern "system" fn bar_proc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
@@ -771,6 +774,7 @@ unsafe extern "system" fn bar_proc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) ->
             lights::stop();
             takeover::stop();
             finder::leave();
+            dock::stop();
             let _ = unsafe { DestroyWindow(h) };
         }
         WM_DESTROY => unsafe {
@@ -782,6 +786,7 @@ unsafe extern "system" fn bar_proc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) ->
             unsafe { SHAppBarMessage(ABM_NEW, &mut appbar_data(h)) };
             with(|a| a.reserved = RECT::default());
             post(h.0 as isize, MSG_LAYOUT, 0, 0);
+            dock::explorer_restarted();
         }
         _ => return unsafe { DefWindowProcW(h, msg, wp, lp) },
     }
@@ -885,6 +890,7 @@ fn main() -> Result<()> {
         SetTimer(Some(bar), TIMER, 1000, None);
         // Its first look at the radios takes a moment; have it done before a panel opens.
         controls::send(controls::Order::Rest);
+        dock::start(window(w!("MacDock"), w!("Dock"), Some(dock::dock_proc))?)?;
         lights::start();
         takeover::start();
         finder::get_ready();

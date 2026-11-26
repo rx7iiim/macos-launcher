@@ -173,6 +173,37 @@ pub fn battery(b: &Battery) -> Vec<Item> {
 
 const QUIT: &str = "Quit Menu Bar and Dock";
 
+pub fn dock_app(windows: &[isize], finder: bool) -> Vec<Item> {
+    let mut m: Vec<Item> =
+        windows.iter().take(12).map(|w| cmd(crate::sys::window_title(*w), "", Action::Show(*w))).collect();
+    m.push(Item::Sep);
+    m.push(cmd("Hide", "", Action::HideAppOf(windows[0])));
+    if !finder {
+        m.push(cmd("Quit", "", Action::QuitAppOf(windows[0])));
+    }
+    m
+}
+
+pub fn trash() -> Vec<Item> {
+    vec![
+        cmd("Open", "", Action::Open(crate::sys::TRASH)),
+        Item::Sep,
+        cmd("Empty Trash…", "", Action::EmptyTrash),
+    ]
+}
+
+/// Right-click menu of the Dock itself.
+pub fn dock(taskbar_hidden: bool, finder: bool) -> Vec<Item> {
+    let folders = if finder { "Open Folders in File Explorer" } else { "Open Folders in Finder" };
+    let label = if taskbar_hidden { "Show Windows Taskbar" } else { "Hide Windows Taskbar" };
+    vec![
+        cmd(label, "", Action::Taskbar(!taskbar_hidden)),
+        cmd(folders, "", Action::Finder(!finder)),
+        Item::Sep,
+        cmd(QUIT, "", Action::QuitBar),
+    ]
+}
+
 /// Right-click menu of the bar itself; the Mac has no counterpart.
 pub fn bar() -> Vec<Item> {
     vec![cmd(QUIT, "", Action::QuitBar)]
