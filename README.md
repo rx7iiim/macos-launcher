@@ -23,6 +23,12 @@ The Apps icon in the Dock opens a window with every installed app, a search fiel
 
 Opens from the Apple menu, the Dock, Apps and search. Wi-Fi, Bluetooth, sound, brightness, light or dark appearance, pointer speed, key repeat, the Dock and the Finder are changed right there. Rows with an arrow open the matching page of the Windows settings.
 
+## Dock
+
+The Dock shows Finder, Apps, your Windows taskbar pins, the apps listed in `dock.txt`, any other running app, and the Trash (Recycle Bin). A dot marks a running app. To change the pinned apps, edit `dock.txt` or change the pins on the Windows taskbar, then restart the program. Microsoft Store apps pinned to the taskbar may be missing, because Windows does not keep an ordinary shortcut for them; add those to `dock.txt`.
+
+Right-click an app for its windows, **Hide** and **Quit**.
+
 ## Window buttons
 
 Red closes, yellow minimizes, and green maximizes or restores. They cover each app's own buttons at the top right, because the top left of many apps holds tabs or menus. Point at them to see their symbols. They turn grey in windows that are not active.
