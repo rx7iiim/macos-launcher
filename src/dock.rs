@@ -639,3 +639,79 @@ pub unsafe extern "system" fn dock_proc(h: HWND, msg: u32, wp: WPARAM, lp: LPARA
     }
     LRESULT(0)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const CELLS: [bool; 7] = [true, true, true, true, true, false, true];
+
+    #[test]
+    fn at_rest_every_icon_has_its_normal_size() {
+        let l = spread(&CELLS, 100.0, 48.0, 200.0, 0.0);
+        assert!((l[0].0 - 100.0).abs() < 0.01);
+        assert!(l.iter().all(|c| c.2 == 48.0));
+    }
+
+    #[test]
+    fn the_icon_under_the_pointer_is_largest_and_stays_there() {
+        let still = spread(&CELLS, 100.0, 48.0, 0.0, 0.0);
+        for n in [0usize, 2, 4, 6] {
+            let cursor = still[n].0 + still[n].1 / 2.0;
+            let l = spread(&CELLS, 100.0, 48.0, cursor, 1.0);
+            assert!((l[n].2 - 48.0 * GROW).abs() < 0.01);
+            assert!(l.iter().all(|c| c.2 <= l[n].2));
+            assert!((l[n].0 + l[n].1 / 2.0 - cursor).abs() < 0.01);
+        }
+    }
+
+    #[test]
+    fn grown_icons_stay_inside_the_window() {
+        let cells = [true; 30];
+        let total = 30.0 * rest(true, 48.0);
+        for step in 0..=60 {
+            let l = spread(&cells, SIDE + PAD, 48.0, SIDE + PAD + total * step as f32 / 60.0, 1.0);
+            assert!(l[0].0 - PAD >= 0.0);
+            assert!(l[29].0 + l[29].1 + PAD <= total + 2.0 * (SIDE + PAD));
+        }
+    }
+
+    /// Draws the magnified Dock to the file named by DOCK_PREVIEW, without showing a window:
+    /// `cargo test preview -- --ignored`
+    #[test]
+    #[ignore = "writes a picture for a person to look at"]
+    fn preview() {
+        use windows::Win32::System::Com::*;
+        unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) }.unwrap();
+        let mut d = Dock::new(HWND::default()).unwrap_or_else(|e| panic!("{e}"));
+        for (name, key) in [("Settings", "systemsettings.exe"), ("Calculator", "calc.exe")] {
+            let mut i = Item {
+                kind: Kind::App,
+                key: key.into(),
+                name: name.into(),
+                launch: String::new(),
+                pinned: true,
+                icons: [None, None],
+                art: None,
+                full: [None, None],
+                custom: false,
+                square: false,
+                windows: Vec::new(),
+                bounce: None,
+            };
+            d.dress(&mut i, "");
+            d.items.insert(d.items.len() - 1, i);
+        }
+        for i in &d.items {
+            println!("{} | own picture: {}", i.name, i.custom);
+        }
+        let _ = d.place(true);
+        d.cursor = SIDE + PAD + ICON * CELL * std::env::var("DOCK_AT").map_or(2.5, |s| s.parse().unwrap());
+        d.inside = true;
+        d.grown = 1.0;
+        let _ = d.draw(); // Presenting fails without a window; the picture is still drawn.
+        let mut out = format!("{} {}\n", d.surface.w, d.surface.h).into_bytes();
+        out.extend(d.surface.pixels().iter().flat_map(|p| p.to_le_bytes()));
+        std::fs::write(std::env::var("DOCK_PREVIEW").unwrap(), out).unwrap();
+    }
+}
