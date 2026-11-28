@@ -29,6 +29,18 @@ The Dock shows Finder, Apps, your Windows taskbar pins, the apps listed in `dock
 
 Right-click an app for its windows, **Hide** and **Quit**.
 
+### Icons
+
+Finder, Apps, Trash, Settings, Terminal, Notes (Notepad) and Calculator are drawn by this program in the style of the Mac (`src/art.rs`); they are not Apple's files. Other apps keep their own logo on a rounded tile.
+
+The pictures in `icons` replace those drawings. They come from macosicons.com, for personal use; see `icons/CREDITS.md`.
+
+To use another picture, put a square PNG in the `icons` folder, named after the label in the Dock, such as `Finder.png` or `Brave.png`. `Trash full.png` is shown when the Trash holds something. Then restart the program.
+
+The Windows taskbar is hidden while the Dock runs and returns when you quit. To keep both, right-click Apps or the divider and choose **Show Windows Taskbar**; the choice is remembered. If the program is ended from Task Manager, the taskbar stays hidden: start the program again and quit normally, or restart Windows Explorer.
+
+With the taskbar hidden, its system tray icons are out of reach.
+
 ## Window buttons
 
 Red closes, yellow minimizes, and green maximizes or restores. They cover each app's own buttons at the top right, because the top left of many apps holds tabs or menus. Point at them to see their symbols. They turn grey in windows that are not active.
