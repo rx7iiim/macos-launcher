@@ -2,6 +2,13 @@
 
 A macOS-style menu bar, Dock and window buttons for Windows 11, written in Rust with Win32 and Direct2D.
 
+- Apple menu, the active app's name, and File / Edit / View / Window / Help menus. The Finder and the desktop have a Go menu.
+- Battery, Wi-Fi, search, Control Center and clock on the right, each with its own panel (see below).
+- The bar shows a blurred strip of your wallpaper and picks white or black text to suit it. Menus follow the Windows light or dark app mode.
+- It reserves its space at the top of the main screen, so maximized windows start below it, and it steps behind full-screen apps.
+
+Right-click the bar and choose **Quit Menu Bar and Dock** to close both.
+
 ## Panels
 
 - **Wi-Fi**: the switch and the networks nearby. A network that Windows already knows is joined with a click; for a new one, Windows' own list opens to ask for the password.
