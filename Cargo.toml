@@ -57,3 +57,8 @@ features = [
 [dependencies]
 windows-numerics = "0.101.0"
 windows-core = "0.101.0"
+
+[profile.release]
+opt-level = 3
+panic = "abort"
+strip = true
