@@ -61,3 +61,16 @@ Windows has no shared menu system like the Mac's, so the bar cannot read an app'
 ## Font
 
 San Francisco is not included. The bar uses SF Pro if it is installed, then Inter, then Segoe UI.
+
+## Build
+
+```powershell
+$env:RUSTUP_HOME = 'D:\DevTools-OMEN\rust\rustup'
+$env:CARGO_HOME = 'D:\DevTools-OMEN\rust\cargo'
+$env:PATH = "D:\DevTools-OMEN\rust\cargo\bin;$env:PATH"
+cargo build --release
+```
+
+Quit the bar first, since Windows locks a running program. The result is `target\release\menubar.exe`.
+
+This PC has no Visual Studio linker, so the build uses two tools in `D:\DevTools-OMEN\rust\tools`: `llvm-dlltool.exe` (copied from the Android NDK) and `ld.exe` (a copy of Rust's `rust-lld.exe`). `.cargo/config.toml` and `build.rs` point to them.
