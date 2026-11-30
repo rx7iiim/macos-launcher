@@ -74,3 +74,28 @@ cargo build --release
 Quit the bar first, since Windows locks a running program. The result is `target\release\menubar.exe`.
 
 This PC has no Visual Studio linker, so the build uses two tools in `D:\DevTools-OMEN\rust\tools`: `llvm-dlltool.exe` (copied from the Android NDK) and `ld.exe` (a copy of Rust's `rust-lld.exe`). `.cargo/config.toml` and `build.rs` point to them.
+
+## Code
+
+| File | Contents |
+| --- | --- |
+| `src/main.rs` | Windows, layout, mouse and keyboard |
+| `src/dock.rs` | The Dock |
+| `src/art.rs` | Dock icon drawings and tiles |
+| `src/lights.rs` | The window buttons |
+| `src/menus.rs` | What each menu contains |
+| `src/panels.rs` | The Wi-Fi, Control Center and clock panels |
+| `src/controls.rs` | Radios, networks, sound, brightness and music |
+| `src/finder.rs` | The Finder window |
+| `src/files.rs` | Listing folders, and file operations |
+| `src/popup.rs` | The Finder's right-click menus |
+| `src/takeover.rs` | Opens File Explorer's folders in the Finder |
+| `src/apps.rs` | The Apps window and the search field |
+| `src/settings.rs` | The System Settings window |
+| `src/chrome.rs` | Frame and lights of our own windows |
+| `src/sys.rs` | Active app, clock, battery, network, and what commands do |
+| `src/icons.rs` | Icon shapes |
+| `src/backdrop.rs` | Wallpaper blur and menu glass |
+| `src/gfx.rs` | Direct2D and text |
+
+Sizes are constants at the top of `src/main.rs`; `BAR_H` is the bar height.
