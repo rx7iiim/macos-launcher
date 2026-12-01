@@ -1,10 +1,11 @@
 //! The Dock: pinned and running apps along the bottom edge, growing under the pointer.
+//! It floats over the windows and takes no space from them.
 
 use crate::art::{self, Art};
 use crate::gfx::*;
 use crate::menus::Item as Row;
 use crate::sys::{self, Action};
-use crate::{appbar_data, backdrop, reserve, with};
+use crate::{appbar_data, backdrop, strip, with};
 use std::cell::RefCell;
 use std::sync::atomic::{AtomicIsize, Ordering::Relaxed};
 use std::time::{Instant, SystemTime};
@@ -77,7 +78,8 @@ struct Dock {
     gfx: Gfx,
     hwnd: HWND,
     scale: f32,
-    reserved: RECT,
+    /// The part of the screen it stands on.
+    ground: RECT,
     pos: (i32, i32),
     surface: Surface,
     clear: Vec<u32>,
@@ -97,6 +99,8 @@ struct Dock {
     ticks: u32,
     /// How often the work area had to be set since the last layout change.
     claims: u32,
+    /// For how many more ticks to look after maximized windows once it was set.
+    settling: u32,
 }
 
 /// Rest width of a cell: `true` for an icon, `false` for the divider.
@@ -137,7 +141,7 @@ impl Dock {
             gfx: Gfx::new()?,
             hwnd,
             scale: 1.0,
-            reserved: RECT::default(),
+            ground: RECT::default(),
             pos: (0, 0),
             surface: Surface::new(1, 1)?,
             clear: vec![0],
@@ -155,6 +159,7 @@ impl Dock {
             animating: false,
             ticks: 0,
             claims: 0,
+            settling: 0,
         };
         d.scale = unsafe { GetDpiForWindow(hwnd) }.max(96) as f32 / 96.0;
         let fixed = |kind, name: &str, launch: &str| Item {
@@ -292,15 +297,15 @@ impl Dock {
 
     /// Unless forced, does nothing when the Dock already fits.
     fn place(&mut self, force: bool) -> Result<()> {
-        let before = (self.reserved, self.scale);
+        let before = (self.ground, self.scale);
         unsafe {
             let mut mi = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
             let _ = GetMonitorInfoW(MonitorFromPoint(POINT::default(), MONITOR_DEFAULTTOPRIMARY), &mut mi);
             let m = mi.rcMonitor;
             self.scale = GetDpiForWindow(self.hwnd).max(96) as f32 / 96.0;
             let s = self.scale;
-            reserve(self.hwnd, ABE_BOTTOM, m, ((PANEL_H + 2.0 * MARGIN) * s).round() as i32, &mut self.reserved);
-            if !force && before == (self.reserved, self.scale) {
+            self.ground = strip(self.hwnd, ABE_BOTTOM, m, ((PANEL_H + 2.0 * MARGIN) * s).round() as i32).rc;
+            if !force && before == (self.ground, self.scale) {
                 return Ok(());
             }
             let screen = (m.right - m.left) as f32 / s;
@@ -310,7 +315,7 @@ impl Dock {
             let content: f32 = self.cells().iter().map(|c| rest(*c, self.icon)).sum();
             let w = ((content + 2.0 * PAD + 2.0 * SIDE) * s).round() as i32;
             let h = (WIN_H * s).round() as i32;
-            self.pos = (m.left + (m.right - m.left - w) / 2, self.reserved.bottom - h);
+            self.pos = (m.left + (m.right - m.left - w) / 2, self.ground.bottom - h);
             self.surface = Surface::new(w, h)?;
             self.clear = vec![0; (w * h) as usize];
             self.glass_width = w;
@@ -541,9 +546,12 @@ fn claim_hidden_space() {
         return;
     }
     let Some(top) = with(|a| a.reserved.bottom) else { return };
-    let Some(want) = with_dock(|d| RECT { top, bottom: d.reserved.top, ..d.reserved }) else { return };
+    let Some(want) = with_dock(|d| RECT { top, ..d.ground }) else { return };
     if want.bottom > want.top && with_dock(|d| d.claims < 5) == Some(true) && sys::set_work_area(want) {
-        with_dock(|d| d.claims += 1);
+        with_dock(|d| (d.claims, d.settling) = (d.claims + 1, 6));
+    } else if with_dock(|d| d.settling > 0) == Some(true) {
+        with_dock(|d| d.settling -= 1);
+        sys::stretch_maximized(want);
     }
 }
 
@@ -559,7 +567,7 @@ pub fn stop() {
 
 pub fn lay_out_again() {
     with_dock(|d| {
-        d.reserved = RECT::default();
+        d.ground = RECT::default();
         d.claims = 0;
         let _ = unsafe { PostMessageW(Some(d.hwnd), MSG_LAYOUT, WPARAM(0), LPARAM(0)) };
     });
@@ -569,7 +577,7 @@ pub fn explorer_restarted() {
     let h = HWND(HWND_DOCK.load(Relaxed) as *mut _);
     unsafe { SHAppBarMessage(ABM_NEW, &mut appbar_data(h)) };
     with_dock(|d| {
-        d.reserved = RECT::default();
+        d.ground = RECT::default();
         let _ = d.place(true);
     });
 }

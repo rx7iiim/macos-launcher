@@ -837,9 +837,46 @@ pub fn set_work_area(want: RECT) -> bool {
     true
 }
 
+/// Where a maximized window belongs in the work area `want`, if it was left with a gap at the
+/// right or bottom. Many windows reach past the area by the width of their border.
+fn refit(want: RECT, now: RECT) -> Option<RECT> {
+    let edge = want.left - now.left;
+    let fits = (0..=32).contains(&edge) && now.top == want.top - edge;
+    let full = RECT { left: now.left, top: now.top, right: want.right + edge, bottom: want.bottom + edge };
+    (fits && (now.right < full.right || now.bottom < full.bottom)).then_some(full)
+}
+
+/// Stretches maximized windows that missed the last change of the work area.
+pub fn stretch_maximized(want: RECT) {
+    for (h, _) in app_windows() {
+        unsafe {
+            let mut r = RECT::default();
+            if !IsZoomed(h).as_bool() || IsIconic(h).as_bool() || GetWindowRect(h, &mut r).is_err() {
+                continue;
+            }
+            if let Some(f) = refit(want, r) {
+                let flags = SWP_NOZORDER | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS;
+                let _ = SetWindowPos(h, None, f.left, f.top, f.right - f.left, f.bottom - f.top, flags);
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn maximized_windows_left_with_a_gap_are_stretched() {
+        let r = |left, top, right, bottom| RECT { left, top, right, bottom };
+        let want = r(0, 36, 2560, 1440);
+        assert_eq!(refit(want, r(-11, 25, 2499, 1451)), Some(r(-11, 25, 2571, 1451)));
+        assert_eq!(refit(want, r(0, 36, 2488, 1440)), Some(want));
+        assert_eq!(refit(want, r(-11, 25, 2571, 1451)), None);
+        // On another screen.
+        assert_eq!(refit(want, r(2549, -11, 5131, 1451)), None);
+        assert_eq!(refit(want, r(-1931, -11, 11, 1091)), None);
+    }
 
     #[test]
     fn plain_icons_are_premultiplied_once() {
