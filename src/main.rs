@@ -614,9 +614,8 @@ fn appbar_data(hwnd: HWND) -> APPBARDATA {
     }
 }
 
-/// Claims a strip of `h` pixels along a screen edge. Windows tells every other bar about
-/// each claim, so repeating an unchanged one would make the bar and Dock answer each other forever.
-fn reserve(hwnd: HWND, edge: u32, monitor: RECT, h: i32, current: &mut RECT) {
+/// A strip of `h` pixels along a screen edge, clear of the Windows taskbar when that is shown.
+fn strip(hwnd: HWND, edge: u32, monitor: RECT, h: i32) -> APPBARDATA {
     let mut d = appbar_data(hwnd);
     d.uEdge = edge;
     d.rc = monitor;
@@ -624,16 +623,21 @@ fn reserve(hwnd: HWND, edge: u32, monitor: RECT, h: i32, current: &mut RECT) {
         if edge == ABE_TOP { r.bottom = r.top + h } else { r.top = r.bottom - h }
     };
     fit(&mut d.rc);
-    unsafe {
-        // Windows keeps the space of a hidden taskbar, so go by the screen edges instead.
-        if !sys::taskbar_hidden() {
-            SHAppBarMessage(ABM_QUERYPOS, &mut d);
-            fit(&mut d.rc);
-        }
-        if d.rc != *current {
-            *current = d.rc;
-            SHAppBarMessage(ABM_SETPOS, &mut d);
-        }
+    // Windows keeps the space of a hidden taskbar, so go by the screen edges instead.
+    if !sys::taskbar_hidden() {
+        unsafe { SHAppBarMessage(ABM_QUERYPOS, &mut d) };
+        fit(&mut d.rc);
+    }
+    d
+}
+
+/// Claims a strip along a screen edge, so that windows stay out of it. Windows tells every other bar
+/// about each claim, so repeating an unchanged one would make them answer each other forever.
+fn reserve(hwnd: HWND, edge: u32, monitor: RECT, h: i32, current: &mut RECT) {
+    let mut d = strip(hwnd, edge, monitor, h);
+    if d.rc != *current {
+        *current = d.rc;
+        unsafe { SHAppBarMessage(ABM_SETPOS, &mut d) };
     }
 }
 
