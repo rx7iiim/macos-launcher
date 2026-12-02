@@ -555,6 +555,23 @@ fn claim_hidden_space() {
     }
 }
 
+/// Hides the Dock and the menu bar while a movie, game or the like fills the screen.
+pub fn step_aside() {
+    let dock = HWND(HWND_DOCK.load(Relaxed) as *mut _);
+    let hide = sys::full_screen();
+    if dock.is_invalid() || hide != unsafe { IsWindowVisible(dock) }.as_bool() {
+        return;
+    }
+    if hide {
+        with(|a| a.close_menu());
+        with_dock(|d| (d.inside, d.pressed) = (false, None));
+    }
+    let bar = HWND(crate::BAR.load(Relaxed) as *mut _);
+    for h in [dock, bar] {
+        let _ = unsafe { ShowWindow(h, if hide { SW_HIDE } else { SW_SHOWNOACTIVATE }) };
+    }
+}
+
 /// Gives the screen edge and the Windows taskbar back.
 pub fn stop() {
     let h = HWND(HWND_DOCK.swap(0, Relaxed) as *mut _);
@@ -624,15 +641,13 @@ pub unsafe extern "system" fn dock_proc(h: HWND, msg: u32, wp: WPARAM, lp: LPARA
             with_dock(Dock::tick);
             sys::keep_taskbar_hidden();
             claim_hidden_space();
+            step_aside();
         }
         MSG_LAYOUT => {
             with_dock(|d| d.place(false));
         }
         MSG_APPBAR => match wp.0 as u32 {
-            ABN_FULLSCREENAPP => unsafe {
-                let z = if lp.0 != 0 { HWND_BOTTOM } else { HWND_TOPMOST };
-                let _ = SetWindowPos(h, Some(z), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
-            },
+            ABN_FULLSCREENAPP => step_aside(),
             ABN_POSCHANGED => {
                 let _ = unsafe { PostMessageW(Some(h), MSG_LAYOUT, WPARAM(0), LPARAM(0)) };
             }

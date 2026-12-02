@@ -365,6 +365,41 @@ pub fn app_windows() -> Vec<(HWND, u32)> {
     v
 }
 
+/// Whether a movie, game or the like fills the main screen. The menu bar keeps ordinary windows,
+/// also maximized ones, away from the top edge, so only full-screen windows cover everything.
+pub fn full_screen() -> bool {
+    unsafe {
+        let mut mi = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
+        let _ = GetMonitorInfoW(MonitorFromPoint(POINT::default(), MONITOR_DEFAULTTOPRIMARY), &mut mi);
+        let windows = app_windows().into_iter().map(|w| w.0).filter(|h| {
+            // Clicks go through the see-through layers that some graphics tools lay over the screen.
+            !IsIconic(*h).as_bool() && GetWindowLongPtrW(*h, GWL_EXSTYLE) as u32 & WS_EX_TRANSPARENT.0 == 0
+        });
+        let frames = windows.map(|h| {
+            let mut r = RECT::default();
+            let _ = GetWindowRect(h, &mut r);
+            r
+        });
+        fills(mi.rcMonitor, frames)
+    }
+}
+
+/// `frames` run from front to back. The first sizeable one on the screen decides, so a small
+/// window kept in front of a movie changes nothing.
+fn fills(screen: RECT, frames: impl IntoIterator<Item = RECT>) -> bool {
+    let area = |l: i32, t: i32, r: i32, b: i32| (r - l).max(0) as i64 * (b - t).max(0) as i64;
+    let whole = area(screen.left, screen.top, screen.right, screen.bottom);
+    let seen = |f: RECT| {
+        area(
+            f.left.max(screen.left),
+            f.top.max(screen.top),
+            f.right.min(screen.right),
+            f.bottom.min(screen.bottom),
+        )
+    };
+    whole > 0 && frames.into_iter().map(seen).find(|a| a * 4 >= whole) == Some(whole)
+}
+
 fn confirm(text: PCWSTR, title: PCWSTR) -> bool {
     unsafe { MessageBoxW(None, text, title, MB_OKCANCEL | MB_ICONQUESTION | MB_TOPMOST | MB_SETFOREGROUND) == IDOK }
 }
@@ -876,6 +911,20 @@ mod tests {
         // On another screen.
         assert_eq!(refit(want, r(2549, -11, 5131, 1451)), None);
         assert_eq!(refit(want, r(-1931, -11, 11, 1091)), None);
+    }
+
+    #[test]
+    fn only_a_window_over_everything_is_full_screen() {
+        let r = |left, top, right, bottom| RECT { left, top, right, bottom };
+        let screen = r(0, 0, 2560, 1440);
+        let (movie, maximized) = (screen, r(-11, 25, 2571, 1451));
+        assert!(fills(screen, [movie, maximized]));
+        assert!(fills(screen, [r(-1, -1, 2561, 1441)]));
+        assert!(!fills(screen, [maximized, movie]));
+        assert!(!fills(screen, []));
+        // A small window in front of the movie, and a big one on another screen.
+        assert!(fills(screen, [r(2000, 1000, 2500, 1300), movie]));
+        assert!(fills(screen, [r(2560, 0, 5120, 1440), movie]));
     }
 
     #[test]

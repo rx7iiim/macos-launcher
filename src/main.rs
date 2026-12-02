@@ -761,11 +761,8 @@ unsafe extern "system" fn bar_proc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) ->
             with(|a| a.close_menu());
         }
         MSG_APPBAR => match wp.0 as u32 {
-            // Step behind full-screen video and games.
-            ABN_FULLSCREENAPP => unsafe {
-                let z = if lp.0 != 0 { HWND_BOTTOM } else { HWND_TOPMOST };
-                let _ = SetWindowPos(h, Some(z), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
-            },
+            // A window entered or left full screen.
+            ABN_FULLSCREENAPP => dock::step_aside(),
             ABN_POSCHANGED => post(h.0 as isize, MSG_LAYOUT, 0, 0),
             _ => {}
         },
