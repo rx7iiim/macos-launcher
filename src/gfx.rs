@@ -92,10 +92,15 @@ impl Surface {
 
     /// Shows the surface as the contents of a layered window.
     pub fn present(&self, hwnd: HWND, x: i32, y: i32) -> Result<()> {
+        self.present_faded(hwnd, x, y, 1.0)
+    }
+
+    /// The same, see-through: 0 is invisible.
+    pub fn present_faded(&self, hwnd: HWND, x: i32, y: i32, opacity: f32) -> Result<()> {
         let blend = BLENDFUNCTION {
             BlendOp: AC_SRC_OVER as u8,
             BlendFlags: 0,
-            SourceConstantAlpha: 255,
+            SourceConstantAlpha: (opacity.clamp(0.0, 1.0) * 255.0).round() as u8,
             AlphaFormat: AC_SRC_ALPHA as u8,
         };
         unsafe {
