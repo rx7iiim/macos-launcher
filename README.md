@@ -32,7 +32,7 @@ Opens from the Apple menu, the Dock, Apps and search. Wi-Fi, Bluetooth, sound, b
 
 ## Dock
 
-The Dock shows Finder, Apps, your Windows taskbar pins, the apps listed in `dock.txt`, any other running app, and the Trash (Recycle Bin). A dot marks a running app. To change the pinned apps, edit `dock.txt` or change the pins on the Windows taskbar, then restart the program. Microsoft Store apps pinned to the taskbar may be missing, because Windows does not keep an ordinary shortcut for them; add those to `dock.txt`.
+The Dock shows Finder, Apps, your Windows taskbar pins, the apps listed in `dock.txt`, any other running app, and the Trash (Recycle Bin). It floats over your windows, which use the full height below the menu bar. The Dock and the menu bar disappear while a movie, game or other window is in full screen. A dot marks a running app. To change the pinned apps, edit `dock.txt` or change the pins on the Windows taskbar, then restart the program. Microsoft Store apps pinned to the taskbar may be missing, because Windows does not keep an ordinary shortcut for them; add those to `dock.txt`.
 
 Right-click an app for its windows, **Hide** and **Quit**.
 
