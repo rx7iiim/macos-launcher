@@ -1112,3 +1112,102 @@ fn banners() -> Result<()> {
     }
     Ok(())
 }
+
+#[cfg(test)]
+pub mod tests {
+    use super::*;
+
+    pub fn sample(id: u32, app: &str, title: &str, body: &str) -> Note {
+        let icon = art::load_app(app, "", 72).map(Arc::new);
+        Note {
+            key: id as u64,
+            id: Some(id),
+            when: now() - 4_000_000_000 * (id as i64 - 1),
+            app: app.into(),
+            title: title.into(),
+            body: body.into(),
+            icon,
+            ..Default::default()
+        }
+    }
+
+    pub fn fill() {
+        *PAST.lock().unwrap() = vec![
+            sample(1, "Claude", "Claude", "Your answer is ready."),
+            sample(2, "Microsoft Teams", "Sam Lee", "Can you look at the draft before the meeting this afternoon? Thank you!"),
+            sample(4, "Nothing", "Battery Low", "Plug in your PC."),
+        ];
+    }
+
+    #[test]
+    fn ages_read_like_the_mac() {
+        let m = 600_000_000;
+        let at = |n: i64| ago(0, n * m);
+        assert_eq!([at(0), at(1), at(59), at(60)], ["now", "1m ago", "59m ago", "1h ago"]);
+        assert_eq!([at(1439), at(1440), at(2880)], ["23h ago", "Yesterday", "2d ago"]);
+        // A clock that was set back.
+        assert_eq!(ago(9 * m, 0), "now");
+    }
+
+    #[test]
+    fn every_part_of_a_banner_can_be_clicked() {
+        for n in 0..5 {
+            let h = height(2, n > 0);
+            let all = parts(h, n);
+            for (r, p) in &all[..all.len() - 1] {
+                assert_eq!(part_at(&all, r.x + r.w / 2.0, r.y + r.h / 2.0), Some(*p));
+            }
+            assert_eq!(part_at(&all, W / 2.0, 30.0), Some(Part::Body));
+            assert_eq!(part_at(&all, W + 1.0, 30.0), None);
+            assert!(all.iter().all(|(r, _)| r.x + r.w <= W + 0.01 && r.y + r.h <= h));
+        }
+    }
+
+    #[test]
+    fn a_banner_grows_with_its_text() {
+        assert_eq!(height(0, false), height(1, false));
+        assert!(height(4, false) > height(2, false) && height(2, true) > height(2, false));
+        let gfx = Gfx::new().unwrap();
+        let lines = |t: &str| sample(1, "x", "t", t).lines(&gfx);
+        assert_eq!((lines(""), lines("Short"), lines("a\nb")), (0, 1, 2));
+        assert_eq!(lines(&"word ".repeat(200)), MOST_LINES);
+    }
+
+    /// Draws banners to NOTIFY_PREVIEW: `cargo test notify_preview -- --ignored`
+    #[test]
+    #[ignore = "writes a picture for a person to look at"]
+    fn notify_preview() {
+        use windows::Win32::System::Com::*;
+        let _ = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) };
+        let gfx = Gfx::new().unwrap();
+        let s = Surface::new(1200, 760).unwrap();
+        let mut long = sample(2, "Microsoft Teams", "Sam Lee", "Can you look at the draft before the meeting this afternoon? I have moved the second part to the end, so that it is easier to follow.");
+        long.actions = vec!["Accept".into(), "Decline".into()];
+        let notes = [
+            (sample(1, "Claude", "Claude", "Your answer is ready."), 0, None),
+            (long.clone(), 0, None),
+            (long, 2, Some(Part::Pill(0))),
+            (sample(5, "Nothing", "Battery Low", ""), 0, None),
+        ];
+        gfx.paint(&s, 1.5, &[], |p| {
+            for (x, dark) in [(20.0, true), (420.0, false)] {
+                let back = if dark { rgba(0.24, 0.30, 0.38, 1.0) } else { rgba(0.65, 0.75, 0.85, 1.0) };
+                p.fill(Rect::new(x - 20.0, 0.0, 400.0, 507.0), 0.0, back);
+                let mut y = 16.0;
+                for (n, pills, hover) in &notes {
+                    let lines = n.lines(&gfx);
+                    let h = height(lines, *pills > 0);
+                    let glass = if dark { rgba(0.17, 0.18, 0.20, 1.0) } else { rgba(0.94, 0.95, 0.96, 1.0) };
+                    p.fill(Rect::new(x, y, W, h), RADIUS, glass);
+                    draw_banner(p, n, (x, y), lines, *pills, *hover, dark)?;
+                    y += h + GAP;
+                }
+            }
+            Ok(())
+        })
+        .unwrap();
+        let mut raw = format!("{} {}\n", s.w, s.h).into_bytes();
+        raw.extend(s.pixels().iter().flat_map(|p| p.to_le_bytes()));
+        std::fs::write(std::env::var("NOTIFY_PREVIEW").unwrap(), raw).unwrap();
+    }
+}
