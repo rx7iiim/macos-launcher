@@ -112,6 +112,7 @@ enum Flag {
     Mute,
     Finder,
     Taskbar,
+    Banners,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -265,7 +266,10 @@ fn groups(page: Page, s: &State, about: &About) -> Vec<Group> {
             v
         }
         Page::Wallpaper => vec![("", vec![Row::Picture]), ("", vec![go("Change Wallpaper", "personalization-background")])],
-        Page::Notifications => vec![("", vec![go("Notifications from Apps", "notifications")])],
+        Page::Notifications => vec![
+            ("", vec![Row::Switch("Mac-Style Notifications", Flag::Banners)]),
+            ("", vec![go("Notifications from Apps", "notifications")]),
+        ],
         Page::Sound => vec![
             (
                 "Output",
@@ -425,6 +429,7 @@ fn flag(f: Flag, s: &State) -> bool {
         Flag::Mute => s.muted,
         Flag::Finder => takeover::wanted(),
         Flag::Taskbar => !sys::taskbar_hidden(),
+        Flag::Banners => crate::notify::wanted(),
     }
 }
 
@@ -445,6 +450,7 @@ fn flip(f: Flag) {
             send(Order::Mute(on));
         }
         Flag::Finder => takeover::set_wanted(on),
+        Flag::Banners => crate::notify::set_wanted(on),
         // The menu bar program owns the taskbar's place.
         Flag::Taskbar => unsafe {
             if let Ok(bar) = FindWindowW(w!("MacMenuBar"), None) {
