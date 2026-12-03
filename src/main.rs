@@ -13,6 +13,7 @@ mod gfx;
 mod icons;
 mod lights;
 mod menus;
+mod notify;
 mod panels;
 mod popup;
 mod settings;
@@ -773,6 +774,7 @@ unsafe extern "system" fn bar_proc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) ->
         WM_CLOSE => {
             with(|a| a.close_menu());
             lights::stop();
+            notify::stop();
             takeover::stop();
             finder::leave();
             dock::stop();
@@ -893,6 +895,7 @@ fn main() -> Result<()> {
         controls::send(controls::Order::Rest);
         dock::start(window(w!("MacDock"), w!("Dock"), Some(dock::dock_proc))?)?;
         lights::start();
+        notify::start();
         takeover::start();
         finder::get_ready();
         sys::watch_network(bar.0 as isize, MSG_REFRESH);

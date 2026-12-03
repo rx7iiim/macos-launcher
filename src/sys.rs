@@ -106,6 +106,11 @@ fn exe_of(pid: u32) -> Option<String> {
     }
 }
 
+/// The program file a window belongs to, in lower case.
+pub fn program_of(h: HWND) -> String {
+    exe_of(pid_of(h)).unwrap_or_default().to_lowercase()
+}
+
 /// The product-facing name stored in the program file, such as "Google Chrome".
 fn description(path: &str) -> Option<String> {
     let path = HSTRING::from(path);
