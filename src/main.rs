@@ -13,6 +13,7 @@ mod gfx;
 mod icons;
 mod lights;
 mod menus;
+mod notebook;
 mod notify;
 mod panels;
 mod popup;
