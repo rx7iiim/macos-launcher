@@ -48,6 +48,12 @@ The Windows taskbar is hidden while the Dock runs and returns when you quit. To 
 
 With the taskbar hidden, its system tray icons are out of reach.
 
+## Notifications
+
+Notifications slide in at the top right as on the Mac. Point at one for its buttons and for the round button that removes it, click it to open it, or push it to the right to put it away. Click the clock for earlier ones. Windows still decides what appears, so Do Not Disturb and the settings of each app keep working. Its own pop-up is only made invisible.
+
+A field for typing a reply and pictures inside a notification are not shown; click the notification to answer in the app. To see the pop-ups of Windows again, switch off **Mac-Style Notifications** in System Settings, under Notifications. If the program is ended from Task Manager, no pop-ups appear until you start it again or sign out.
+
 ## Window buttons
 
 Red closes, yellow minimizes, and green maximizes or restores. They cover each app's own buttons at the top right, because the top left of many apps holds tabs or menus. Point at them to see their symbols. They turn grey in windows that are not active.
@@ -80,6 +86,7 @@ This needs Rust and the Visual Studio C++ Build Tools. It can also be built with
 | `src/dock.rs` | The Dock |
 | `src/art.rs` | Dock icon drawings and tiles |
 | `src/lights.rs` | The window buttons |
+| `src/notify.rs` | Notifications |
 | `src/menus.rs` | What each menu contains |
 | `src/panels.rs` | The Wi-Fi, Control Center and clock panels |
 | `src/controls.rs` | Radios, networks, sound, brightness and music |
