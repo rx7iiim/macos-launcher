@@ -315,6 +315,8 @@ pub enum Action {
     Taskbar(bool),
     /// Whether folders open in our Finder instead of File Explorer.
     Finder(bool),
+    /// Opens the app of a past notification.
+    Notification(u32),
 }
 
 pub const CTRL: u16 = VK_CONTROL.0;
@@ -438,6 +440,7 @@ pub fn run(a: Action, t: &Target) {
         match a {
             Action::QuitBar => {}
             Action::Search => crate::finder::show_search(),
+            Action::Notification(id) => crate::notify::open_past(id),
             Action::Open(what) => {
                 open(what);
             }

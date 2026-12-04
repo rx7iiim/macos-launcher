@@ -297,6 +297,9 @@ impl App {
     fn open_menu(&mut self, slot: Slot, at: f32) -> Result<()> {
         if let Some(kind) = Self::panel_of(slot) {
             controls::send(controls::Order::Watch(self.bar.0 as isize, MSG_PANEL));
+            if kind == panels::Kind::Clock {
+                notify::look();
+            }
             return self.show_menu(slot, Vec::new(), at, None, Some(panels::Ui::new(kind)));
         }
         let items = self.items(slot);

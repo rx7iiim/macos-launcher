@@ -2,10 +2,13 @@
 
 use crate::controls::{Order, STATE, State, send};
 use crate::gfx::*;
+use crate::notify::{self, Note};
 use crate::sys::{self, Action};
 use windows::Win32::Foundation::SYSTEMTIME;
 use windows::Win32::Globalization::{GetLocaleInfoEx, LOCALE_IFIRSTDAYOFWEEK};
 use windows::Win32::System::SystemInformation::GetLocalTime;
+use windows::Win32::UI::HiDpi::GetDpiForSystem;
+use windows::Win32::UI::WindowsAndMessaging::{GetSystemMetrics, SM_CYSCREEN};
 use windows::core::*;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -37,12 +40,17 @@ enum El {
     Month,
     Back,
     Forward,
+    /// A past notification, and the button that takes it away.
+    Past(u32),
+    Drop(u32),
+    ClearAll,
 }
 
 use El::*;
 
 const PAD: f32 = 12.0;
 const GAP: f32 = 10.0;
+const NOTE_H: f32 = 70.0;
 const BLUE: Color = rgba(0.0, 0.478, 1.0, 1.0);
 const RED: Color = rgba(1.0, 0.27, 0.23, 1.0);
 const WHITE: Color = rgba(1.0, 1.0, 1.0, 1.0);
@@ -116,11 +124,11 @@ impl Ui {
 
     pub fn size(&self) -> (f32, f32) {
         let s = STATE.lock().unwrap();
-        (self.width(), self.parts(&s).1)
+        (self.width(), self.parts(&s, &notify::past()).1)
     }
 
     /// Everything in the panel with its place, and the panel's height.
-    fn parts(&self, s: &State) -> (Vec<(Rect, El)>, f32) {
+    fn parts(&self, s: &State, past: &[Note]) -> (Vec<(Rect, El)>, f32) {
         let mut v = Vec::new();
         let w = self.width();
         let half = (w - 2.0 * PAD - GAP) / 2.0;
@@ -188,16 +196,35 @@ impl Ui {
                 (v, y + 52.0 + PAD)
             }
             Kind::Clock => {
-                v.push((Rect::new(PAD, PAD, half, half), Face));
-                v.push((Rect::new(right, PAD, half, half), Day));
-                let y = PAD + half + GAP;
                 let h = 68.0 + self.weeks() as f32 * 30.0;
+                let screen = unsafe { GetSystemMetrics(SM_CYSCREEN) as f32 * 96.0 / GetDpiForSystem().max(96) as f32 };
+                let free = screen - 90.0 - (PAD + half + GAP + h + GAP + 34.0 + PAD + 30.0);
+                let fit = ((free / (NOTE_H + 8.0)) as usize).min(4);
+                let mut y = PAD;
+                let shown: Vec<u32> = past.iter().filter_map(|n| n.id).take(fit).collect();
+                if !shown.is_empty() {
+                    v.push((Rect::new(PAD, y - 4.0, full - 80.0, 26.0), Head("Notification Center")));
+                    v.push((Rect::new(w - PAD - 72.0, y - 2.0, 72.0, 22.0), ClearAll));
+                    y += 26.0;
+                    for id in &shown {
+                        v.push((Rect::new(PAD, y, full, NOTE_H), Past(*id)));
+                        v.push((Rect::new(PAD - 7.0, y - 7.0, 21.0, 21.0), Drop(*id)));
+                        y += NOTE_H + 8.0;
+                    }
+                    y += GAP - 8.0;
+                }
+                v.push((Rect::new(PAD, y, half, half), Face));
+                v.push((Rect::new(right, y, half, half), Day));
+                let y = y + half + GAP;
                 v.push((Rect::new(PAD, y, full, h), Month));
                 v.push((Rect::new(PAD + full - 68.0, y + 8.0, 28.0, 28.0), Back));
                 v.push((Rect::new(PAD + full - 38.0, y + 8.0, 28.0, 28.0), Forward));
                 let y = y + h + GAP;
+                if past.len() <= shown.len() && notify::wanted() {
+                    return (v, y - GAP + PAD);
+                }
                 let open = Action::Keys(&[sys::WIN, b'N' as u16]);
-                v.push((Rect::new(PAD, y, full, 34.0), Link("Show Notifications", open)));
+                v.push((Rect::new(PAD, y, full, 34.0), Link("Show All Notifications", open)));
                 (v, y + 34.0 + PAD)
             }
         }
@@ -206,7 +233,7 @@ impl Ui {
     fn at(&self, x: f32, y: f32) -> Option<(Rect, El)> {
         let s = STATE.lock().unwrap();
         // What lies on top comes last.
-        self.parts(&s).0.into_iter().rev().find(|(r, e)| {
+        self.parts(&s, &notify::past()).0.into_iter().rev().find(|(r, e)| {
             r.contains(x, y) && !matches!(e, Head(_) | Rule | Song | Face | Day | Month)
         })
     }
@@ -279,6 +306,9 @@ impl Ui {
             }
             Previous => send(Order::Previous),
             Next => send(Order::Next),
+            Past(id) => return Some(Action::Notification(id)),
+            Drop(id) => notify::remove(id),
+            ClearAll => notify::remove_all(),
             Back => self.month -= 1,
             Forward => self.month += 1,
             Link(_, a) | Tile(_, _, a) | Small(_, a) | Round(_, a) => return Some(a),
@@ -305,7 +335,8 @@ impl Ui {
         if self.kind == Kind::Wifi {
             line("Wi‑Fi", Rect::new(ox + 18.0, oy + 9.0, 150.0, 32.0), 14.0, 700, ink)?;
         }
-        for (r, e) in self.parts(&s).0 {
+        let past = notify::past();
+        for (r, e) in self.parts(&s, &past).0 {
             let r = Rect::new(r.x + ox, r.y + oy, r.w, r.h);
             let hot = self.hover == Some(e);
             let pressed = self.down == Some(e);
@@ -466,6 +497,17 @@ impl Ui {
                         p.put(&p.fit(&d.to_string(), c, 13.0, weight, Align::Center, 1)?, k);
                     }
                 }
+                Past(id) => {
+                    lift(r, 16.0);
+                    let Some(n) = past.iter().find(|n| n.id == Some(id)) else { continue };
+                    n.draw(p, r, 2, dark)?;
+                }
+                Drop(id) if hot || self.hover == Some(Past(id)) => notify::draw_close(p, r, hot, dark),
+                Drop(_) => {}
+                ClearAll => {
+                    p.fill(r, 11.0, fade(if hot { 0.20 } else { 0.10 }));
+                    p.put(&p.fit("Clear All", r, 11.5, 500, Align::Center, 1)?, fade(0.8));
+                }
                 Back | Forward => {
                     if hot {
                         p.fill(r, 8.0, fade(0.10));
@@ -523,7 +565,8 @@ pub mod tests {
         for kind in [Kind::Wifi, Kind::Control, Kind::Clock] {
             for month in 0..12 {
                 let ui = Ui { month, ..Ui::new(kind) };
-                let (parts, h) = ui.parts(&s);
+                let notes = [1, 2, 3, 4, 5].map(|n| notify::tests::sample(n, "x", "t", "b"));
+                let (parts, h) = ui.parts(&s, &notes[..month as usize % 6]);
                 assert!(parts.iter().all(|(r, _)| r.x >= 0.0 && r.x + r.w <= ui.width() && r.y + r.h <= h), "{kind:?}");
             }
         }
@@ -547,10 +590,11 @@ pub mod tests {
     #[ignore = "writes a picture for a person to look at"]
     fn panels_preview() {
         *STATE.lock().unwrap() = sample();
+        notify::tests::fill();
         let gfx = Gfx::new().unwrap();
-        let s = Surface::new(1560, 760).unwrap();
+        let s = Surface::new(1560, 1260).unwrap();
         gfx.paint(&s, 1.5, &[], |p| {
-            p.fill(Rect::new(0.0, 0.0, 1040.0, 507.0), 0.0, rgba(0.30, 0.36, 0.45, 1.0));
+            p.fill(Rect::new(0.0, 0.0, 1040.0, 840.0), 0.0, rgba(0.30, 0.36, 0.45, 1.0));
             let mut x = 20.0;
             for kind in [Kind::Wifi, Kind::Control, Kind::Clock] {
                 let ui = Ui::new(kind);
