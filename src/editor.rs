@@ -622,3 +622,162 @@ pub fn pasted(e: HWND, paste: impl FnOnce()) {
         tint(e, from, from + added, is_dark(e));
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::notebook::plain;
+
+    fn field() -> HWND {
+        set_dark(false);
+        unsafe {
+            let parent = CreateWindowExW(
+                WINDOW_EX_STYLE(0),
+                w!("STATIC"),
+                None,
+                WS_POPUP,
+                0,
+                0,
+                600,
+                600,
+                None,
+                None,
+                None,
+                None,
+            )
+            .unwrap();
+            let e = create(parent, 1).unwrap();
+            let _ = SetWindowPos(e, None, 0, 0, 600, 600, SWP_NOZORDER | SWP_NOACTIVATE);
+            load(e, None, false);
+            e
+        }
+    }
+
+    fn all(e: HWND) -> String {
+        part(e, 0, i32::MAX).trim_end_matches('\r').replace('\r', "\n").replace(OPEN, "o").replace(DONE, "x")
+    }
+
+    #[test]
+    fn a_title_is_followed_by_body_text() {
+        let e = field();
+        assert_eq!(style(e), Style::Title);
+        put(e, "Shopping");
+        assert!(enter(e));
+        assert_eq!(style(e), Style::Body);
+        put(e, "Milk");
+        assert!(!enter(e));
+        put(e, "\r");
+        assert_eq!(style(e), Style::Body);
+        select(e, 13, 14);
+        put(e, "");
+        select(e, 2, 2);
+        assert_eq!((style(e), all(e).as_str()), (Style::Title, "Shopping\nMilk"));
+    }
+
+    #[test]
+    fn checklists_grow_tick_and_end() {
+        let e = field();
+        toggle_checks(e);
+        put(e, "Milk");
+        assert!(enter(e));
+        put(e, "Eggs");
+        assert_eq!(all(e), "o\tMilk\no\tEggs");
+        assert!(enter(e) && enter(e));
+        assert_eq!(style(e), Style::Body);
+        assert_eq!(all(e), "o\tMilk\no\tEggs");
+        // Backspace behind the sign takes it away and leaves the text.
+        select(e, 9, 9);
+        assert!(backspace(e));
+        assert_eq!(all(e), "o\tMilk\nEggs");
+        assert!(!backspace(e));
+        select(e, 0, 0);
+        before_letter(e);
+        assert_eq!(selection(e), (2, 2));
+        select(e, 0, 12);
+        toggle_checks(e);
+        assert_eq!(all(e), "o\tMilk\no\tEggs");
+        toggle_checks(e);
+        assert_eq!(all(e), "Milk\nEggs");
+    }
+
+    #[test]
+    fn a_click_on_the_sign_ticks_it() {
+        let e = field();
+        put(e, "List");
+        enter(e);
+        toggle_checks(e);
+        put(e, "Milk");
+        let mut p = POINTL::default();
+        send(e, EM_POSFROMCHAR, &raw mut p as usize, 5);
+        assert!(tick(e, p.x + 5, p.y + 8));
+        assert_eq!(all(e), "List\nx\tMilk");
+        assert!(tick(e, p.x + 5, p.y + 8));
+        assert!(!tick(e, p.x + 60, p.y + 8));
+        assert_eq!(all(e), "List\no\tMilk");
+    }
+
+    #[test]
+    fn a_note_comes_back_as_it_was_saved() {
+        let e = field();
+        put(e, "Café ☕ سلام");
+        enter(e);
+        toggle_checks(e);
+        put(e, "Один");
+        enter(e);
+        put(e, "two");
+        toggle(e, Mark::Bold);
+        put(e, " bold");
+        let before = all(e);
+        for dark in [false, true] {
+            tint_all(e, dark);
+            let rtf = store(e, dark).unwrap();
+            // No white text in files, and the list can read them.
+            assert!(!String::from_utf8_lossy(&rtf).contains("\\red222"));
+            let read = plain(&rtf).replace(OPEN, "o").replace(DONE, "x");
+            assert_eq!(read.trim_end(), before);
+            assert!(load(e, Some(&rtf), dark));
+            assert_eq!(all(e), before);
+            assert!(style(e) == Style::Title && !is_quiet());
+            let end = text(e).len() as i32;
+            select(e, before.chars().count() as i32 - 1, end);
+            assert!(has(e, Mark::Bold));
+        }
+    }
+
+    #[test]
+    fn lists_and_tables_survive_a_save() {
+        let e = field();
+        put(e, "Title");
+        enter(e);
+        toggle_list(e, List::Numbers);
+        assert_eq!(list(e), Some(List::Numbers));
+        put(e, "one");
+        toggle_list(e, List::Bullets);
+        assert_eq!(list(e), Some(List::Bullets));
+        toggle_list(e, List::Bullets);
+        assert_eq!(list(e), None);
+        insert_table(e);
+        put(e, "cell");
+        let rtf = store(e, false).unwrap();
+        assert!(String::from_utf8_lossy(&rtf).contains("\\trowd"), "{}", String::from_utf8_lossy(&rtf));
+        // No cell is filled with a colour, and what is typed goes into the first one.
+        assert!(!String::from_utf8_lossy(&rtf).contains("clcbpat"));
+        assert!(plain(&rtf).contains("cell\t") && style(e) == Style::Body, "{:?}", plain(&rtf));
+        load(e, Some(&rtf), false);
+        assert!(all(e).contains("cell"));
+        select(e, i32::MAX, i32::MAX);
+        assert_eq!(style(e), Style::Body);
+    }
+
+    #[test]
+    fn a_title_style_covers_its_whole_line() {
+        let e = field();
+        set_style(e, Style::Body);
+        put(e, "one two");
+        select(e, 3, 3);
+        set_style(e, Style::Heading);
+        select(e, 7, 7);
+        assert_eq!(style(e), Style::Heading);
+        assert_eq!(lines(&"a\rb\rc".encode_utf16().collect::<Vec<_>>(), (0, 4)), [0, 2]);
+    }
+}
