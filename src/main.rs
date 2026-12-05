@@ -7,6 +7,7 @@ mod backdrop;
 mod chrome;
 mod controls;
 mod dock;
+mod editor;
 mod files;
 mod finder;
 mod gfx;
