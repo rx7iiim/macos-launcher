@@ -539,3 +539,115 @@ pub fn plain(rtf: &[u8]) -> String {
     out.flush();
     String::from_utf16_lossy(&out.out)
 }
+
+#[cfg(test)]
+pub mod tests {
+    use super::*;
+
+    pub fn folder(name: &str) -> PathBuf {
+        let d = std::env::temp_dir().join(format!("menubar-notes-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        d
+    }
+
+    fn write(b: &mut Book, folder: &str, text: &str) -> String {
+        let id = b.add(folder);
+        b.get_mut(&id).unwrap().text = text.into();
+        b.save(&id, format!("{{\\rtf1 {}}}", text.replace('\n', "\\par ")).as_bytes()).unwrap();
+        id
+    }
+
+    #[test]
+    fn text_is_found_in_rtf() {
+        let r = br"{\rtf1\ansi{\fonttbl{\f0 Segoe UI;}}{\colortbl ;\red0\green0\blue0;}{\*\generator X;}\b Caf\'e9\b0\par
+\u-5574?\tab Milk \{2\}\par{\pict\pngblip 89504e47}\u8364\'80 end}";
+        assert_eq!(plain(r), "Café\n\u{EA3A}\tMilk {2}\n\u{FFFC}€ end");
+        // Arabic and Russian, as Windows writes them.
+        let r = br"{\rtf1{\fonttbl{\f0\fnil Segoe UI;}{\f1\fcharset178 Arial;}{\f2\fcharset204 Arial;}}a {\f1\'c8\'c7}\f2\'cf\f0 b}";
+        assert_eq!(plain(r), "a \u{628}\u{627}\u{41F}b");
+        assert_eq!(plain(b""), "");
+        assert_eq!(plain(b"}}\\"), "");
+        assert_eq!(plain(b"{\\rtf1\\uc0\\u233 a}"), "éa");
+    }
+
+    #[test]
+    fn notes_survive_being_moved_deleted_and_brought_back() {
+        let root = folder("book");
+        let mut b = Book::open(root.clone()).unwrap();
+        assert_eq!(b.folders, [FIRST]);
+        let work = b.add_folder().unwrap();
+        let work = b.rename_folder(&work, "Work: 1/2").unwrap();
+        assert_eq!(work, "Work- 1-2");
+        let (one, two) = (write(&mut b, &work, "One\nfirst"), write(&mut b, FIRST, "Two"));
+        assert_ne!(one, two);
+        b.pin(&two).unwrap();
+        b.move_to(&one, GONE).unwrap();
+
+        let mut b = Book::open(root.clone()).unwrap();
+        assert_eq!(b.folders, [FIRST, &work]);
+        assert_eq!(b.get(&one).map(|n| (n.folder.as_str(), n.title(), n.snippet())), Some((GONE, "One", "first")));
+        assert!(b.get(&two).unwrap().pinned);
+        b.recover(&one).unwrap();
+        assert_eq!(b.get(&one).unwrap().folder, work);
+        // The folder goes, its notes do not.
+        b.remove_folder(&work).unwrap();
+        assert_eq!(b.get(&one).unwrap().folder, GONE);
+        b.recover(&one).unwrap();
+        assert_eq!(b.get(&one).unwrap().folder, FIRST);
+        let copy = b.duplicate(&one).unwrap();
+        assert_eq!(Book::open(root.clone()).unwrap().get(&copy).unwrap().title(), "One");
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn names_that_cannot_be_folders_are_refused() {
+        let root = folder("names");
+        let mut b = Book::open(root.clone()).unwrap();
+        let f = b.add_folder().unwrap();
+        for bad in ["", "  ", "..", "CON", "com1", "recently deleted", "Notes"] {
+            assert_eq!(b.rename_folder(&f, bad).unwrap(), f, "{bad}");
+        }
+        assert_eq!(b.rename_folder(FIRST, "Other").unwrap(), FIRST);
+        assert_eq!(clean_name("..\\up").as_deref(), Some("..-up"));
+        assert_eq!(b.rename_folder(&f, "new folder").unwrap(), "new folder");
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn an_empty_note_leaves_nothing_behind() {
+        let root = folder("empty");
+        let mut b = Book::open(root.clone()).unwrap();
+        let id = b.add("No such folder");
+        assert_eq!((b.get(&id).unwrap().folder.as_str(), b.get(&id).unwrap().title()), (FIRST, "New Note"));
+        b.forget(&id);
+        assert!(b.notes.is_empty() && std::fs::read_dir(root.join(FIRST)).unwrap().next().is_none());
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn notes_are_grouped_by_age() {
+        let n = now();
+        let at = |d: u64| group(n - d * DAY, n);
+        assert_eq!([at(0), at(1), at(3), at(20)], ["Today", "Yesterday", "Previous 7 Days", "Previous 30 Days"]);
+        assert_eq!(at(800), local(n - 800 * DAY).1.wYear.to_string());
+        let note = |t: &str| Note { id: "".into(), folder: "".into(), edited: 0, text: t.into(), pinned: false, saved: true };
+        assert_eq!(note("\n  \nA\n\u{EA3A}\tb").snippet(), "b");
+        assert!(note(" \n\u{EA3A}\t").is_blank());
+        assert!(note("Milk and Eggs").has("egg MILK") && !note("Milk").has("milk egg"));
+    }
+
+    #[allow(dead_code)]
+    pub fn path_of(b: &Book, id: &str) -> PathBuf {
+        b.path(b.get(id).unwrap())
+    }
+
+    #[test]
+    fn saving_leaves_no_half_file() {
+        let root = folder("half");
+        let mut b = Book::open(root.clone()).unwrap();
+        let id = write(&mut b, FIRST, "Text");
+        let all: Vec<_> = std::fs::read_dir(root.join(FIRST)).unwrap().flatten().map(|f| f.path()).collect();
+        assert_eq!(all, [path_of(&b, &id)]);
+        let _ = std::fs::remove_dir_all(root);
+    }
+}
