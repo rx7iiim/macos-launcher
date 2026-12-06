@@ -1649,3 +1649,214 @@ pub fn main(quiet: bool) -> Result<()> {
     }
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::notebook::tests::folder;
+    use std::time::{Duration, SystemTime};
+
+    #[link(name = "user32")]
+    unsafe extern "system" {
+        fn PrintWindow(h: HWND, dc: HDC, flags: u32) -> BOOL;
+    }
+
+    /// Lets the messages through that were posted.
+    fn settle() {
+        let mut m = MSG::default();
+        unsafe {
+            while PeekMessageW(&mut m, None, 0, 0, PM_REMOVE).as_bool() {
+                let _ = TranslateMessage(&m);
+                DispatchMessageW(&m);
+            }
+        }
+    }
+
+    fn start(name: &str) -> (HWND, HWND, std::path::PathBuf) {
+        let _ = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) };
+        let root = folder(name);
+        let h = create(Book::open(root.clone()).unwrap()).unwrap();
+        let flags = SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED;
+        let _ = unsafe { SetWindowPos(h, None, -4000, -4000, 1560, 990, flags) };
+        with(|w| {
+            w.scale = 1.5;
+            w.dress();
+            w.resize();
+        });
+        open_first(h, None);
+        (h, with(|w| w.editor).unwrap(), root)
+    }
+
+    fn write(h: HWND, e: HWND, text: &str) {
+        for (i, l) in text.split('\n').enumerate() {
+            if i > 0 && !editor::enter(e) {
+                let br = HSTRING::from("\r");
+                unsafe { SendMessageW(e, EM_REPLACESEL, Some(WPARAM(1)), Some(LPARAM(br.as_ptr() as isize))) };
+            }
+            let l = HSTRING::from(l);
+            unsafe { SendMessageW(e, EM_REPLACESEL, Some(WPARAM(1)), Some(LPARAM(l.as_ptr() as isize))) };
+        }
+        settle();
+        let _ = h;
+    }
+
+    fn end(h: HWND, root: std::path::PathBuf) {
+        let _ = unsafe { DestroyWindow(h) };
+        settle();
+        drop(WINDOW.with(|w| w.take()));
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn a_note_is_written_found_moved_and_deleted() {
+        let (h, e, root) = start("window");
+        let shown = || with(|w| w.ids().len()).unwrap();
+        assert_eq!((shown(), with(|w| w.open.clone())), (0, Some(None)));
+        command(h, Cmd::New, None);
+        command(h, Cmd::New, None);
+        // Twice, and still only one empty note.
+        assert_eq!(shown(), 1);
+        write(h, e, "Shopping\nMilk and eggs");
+        let first = with(|w| w.open.clone()).unwrap().unwrap();
+        command(h, Cmd::New, None);
+        write(h, e, "Ideas");
+        let again = |n: usize| {
+            let b = Book::open(root.clone()).unwrap();
+            assert_eq!(b.notes.len(), n);
+            b
+        };
+        // Going to another note saved the first one.
+        assert_eq!(again(1).get(&first).unwrap().snippet(), "Milk and eggs");
+        assert!(save(h));
+        again(2);
+
+        with(|w| {
+            w.query = "EGGS".into();
+            w.refresh();
+        });
+        assert_eq!(with(|w| w.ids().join(" ")).unwrap(), first);
+        clear_search(h);
+        assert_eq!(shown(), 2);
+
+        command(h, Cmd::NewFolder, None);
+        end_rename(h, true);
+        assert_eq!((shown(), with(|w| w.place.clone())), (0, Some(Place::Folder("New Folder".into()))));
+        go(h, Place::All);
+        command(h, Cmd::Move(1), Some(first.clone()));
+        go(h, Place::Folder("New Folder".into()));
+        assert_eq!(with(|w| w.open.clone()), Some(Some(first.clone())));
+        assert_eq!(again(2).get(&first).unwrap().folder, "New Folder");
+
+        command(h, Cmd::Delete, None);
+        assert_eq!((shown(), with(|w| w.open.clone())), (0, Some(None)));
+        go(h, Place::Gone);
+        // Can be read but not changed.
+        let locked = unsafe { GetWindowLongPtrW(e, GWL_STYLE) } as u32 & ES_READONLY as u32 != 0;
+        assert!(locked && shown() == 1);
+        command(h, Cmd::Check, None);
+        assert_eq!(editor::part(e, 0, 8), "Shopping");
+        command(h, Cmd::Recover, None);
+        assert_eq!(again(2).get(&first).unwrap().folder, "New Folder");
+        end(h, root);
+    }
+
+    #[test]
+    fn what_cannot_be_saved_stays_in_the_window() {
+        let (h, e, root) = start("trouble");
+        command(h, Cmd::New, None);
+        write(h, e, "Precious");
+        // The folder is replaced by a file, so no note can be written there.
+        std::fs::remove_dir_all(root.join(FIRST)).unwrap();
+        std::fs::write(root.join(FIRST), "").unwrap();
+        assert!(!save(h));
+        assert!(with(|w| w.dirty && w.trouble.is_some()).unwrap());
+        let id = with(|w| w.open.clone()).unwrap();
+        command(h, Cmd::New, None);
+        assert_eq!(with(|w| w.open.clone()).unwrap(), id);
+        assert_eq!(editor::part(e, 0, 8), "Precious");
+        std::fs::remove_file(root.join(FIRST)).unwrap();
+        assert!(save(h) && with(|w| w.trouble.is_none()).unwrap());
+        end(h, root);
+    }
+
+    #[test]
+    fn only_web_links_open() {
+        assert_eq!(safe_link("www.apple.com").as_deref(), Some("https://www.apple.com"));
+        assert_eq!(safe_link("https://a.b/c").as_deref(), Some("https://a.b/c"));
+        for bad in ["file:///c:/x.exe", "\\\\server\\x", "calc.exe", "ms-settings:"] {
+            assert_eq!(safe_link(bad), None);
+        }
+    }
+
+    /// Draws the window to NOTES_PREVIEW-<n>.raw: `cargo test notes_preview -- --ignored`
+    #[test]
+    #[ignore = "writes pictures for a person to look at"]
+    fn notes_preview() {
+        let to = std::env::var("NOTES_PREVIEW").unwrap();
+        let _ = unsafe { SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2) };
+        let (h, e, root) = start("preview");
+        let add = |text: &str, days: u64| {
+            command(h, Cmd::New, None);
+            write(h, e, text);
+            save(h);
+            let p = with(|w| w.book.path(w.book.get(w.open.as_ref().unwrap()).unwrap())).unwrap();
+            let t = SystemTime::now() - Duration::from_secs(86_400 * days);
+            std::fs::File::options().write(true).open(p).unwrap().set_modified(t).unwrap();
+        };
+        add("Flight to Oran\nBoarding at 6:40, gate B12", 400);
+        add("Book list\nThe Stranger, Nedjma", 60);
+        add("Gym plan\nMonday: legs. Wednesday: back", 12);
+        add("Wi-Fi at the office\nAsk Karim for the new password", 4);
+        add("مرحبا\nملاحظة قصيرة", 1);
+        add("Meeting with the design team\nMove the Dock, then look at https://www.apple.com", 0);
+        command(h, Cmd::New, None);
+        write(h, e, "Weekend trip\nLeaving on Friday after work. Things to pack:");
+        editor::enter(e);
+        write(h, e, "\n");
+        editor::toggle_checks(e);
+        write(h, e, "Passport\nCharger and the long cable, which is in the second drawer of the desk next to the window\nCamera\nBook");
+        with(|w| w.refresh());
+        let t = editor::part(e, 0, 9999);
+        let at = t.encode_utf16().take_while(|u| *u != notebook::OPEN as u16).count() as i32;
+        editor::check_for_preview(e, at);
+        editor::select(e, 9999, 9999);
+        write(h, e, "\n\n");
+        editor::insert_table(e);
+        write(h, e, "Hotel");
+        println!("window {:?}", with(|w| (w.size, w.scale)));
+        save(h);
+        let first = with(|w| w.open.clone()).unwrap();
+        let mut b = Book::open(root.clone()).unwrap();
+        let gym = b.notes.iter().find(|n| n.title() == "Gym plan").unwrap().id.clone();
+        b.pin(&gym).unwrap();
+        let f = b.add_folder().unwrap();
+        b.rename_folder(&f, "Recipes").unwrap();
+        for (n, dark) in [true, false].into_iter().enumerate() {
+            with(|w| {
+                w.book = Book::open(root.clone()).unwrap();
+                w.dark = dark;
+                w.active = true;
+                w.dress();
+                w.refresh();
+            });
+            editor::set_dark(dark);
+            editor::dress(e, dark, paper(dark));
+            editor::tint_all(e, dark);
+            open(h, first.clone());
+            unsafe {
+                let _ = ShowWindow(h, SW_SHOWNOACTIVATE);
+                with(|w| w.active = true);
+                settle();
+                let s = Surface::new(1560, 990).unwrap();
+                let _ = RedrawWindow(Some(h), None, None, RDW_INVALIDATE | RDW_UPDATENOW | RDW_ALLCHILDREN | RDW_ERASE);
+                std::thread::sleep(Duration::from_millis(150));
+                assert!(PrintWindow(h, s.dc, 2).as_bool());
+                let _ = GdiFlush();
+                let mut raw = format!("{} {}\n", s.w, s.h).into_bytes();
+                raw.extend(s.pixels().iter().flat_map(|p| (p | 0xff00_0000).to_le_bytes()));
+                std::fs::write(format!("{to}-{n}.raw"), raw).unwrap();
+            }
+        }
+        end(h, root);
+    }
+}
