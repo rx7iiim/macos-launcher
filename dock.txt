@@ -7,5 +7,5 @@
 # Example of a program's path:
 #   Docker = C:\Program Files\Docker\Docker\Docker Desktop.exe
 Terminal = Microsoft.WindowsTerminal_8wekyb3d8bbwe!App
-Notes = Microsoft.WindowsNotepad_8wekyb3d8bbwe!App
+Notes = @notes
 Calculator = Microsoft.WindowsCalculator_8wekyb3d8bbwe!App

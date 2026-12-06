@@ -24,11 +24,13 @@ pub fn for_app(key: &str) -> Option<Art> {
     if key.contains("microsoft.windowscalculator") {
         return Some(Art::Calculator);
     }
+    if key == crate::notes::NAME {
+        return Some(Art::Notes);
+    }
     let file = key.rsplit(['\\', '/']).next()?;
     match file.strip_suffix(".exe")? {
         "systemsettings" => Some(Art::Settings),
         "windowsterminal" | "cmd" | "powershell" | "pwsh" | "conhost" | "openconsole" => Some(Art::Terminal),
-        "notepad" => Some(Art::Notes),
         "calculatorapp" | "calc" => Some(Art::Calculator),
         _ => None,
     }
@@ -55,6 +57,8 @@ pub fn load_app(name: &str, path: &str, size: i32) -> Option<(sys::Icon, Style)>
     {
         return Some((i, Style::Own));
     }
+    // Our Notes has no icon file of its own to fall back on.
+    let path = if key == crate::notes::NAME { "C:\\Windows\\notepad.exe" } else { path };
     let i = sys::icon(path, size).ok()?;
     let style = if fills_square(&i.px, i.w, i.h) { Style::Square } else { Style::Tile };
     Some((i, style))
@@ -269,7 +273,8 @@ mod tests {
 
     #[test]
     fn windows_apps_get_their_mac_counterpart() {
-        assert_eq!(for_app("c:\\windows\\system32\\notepad.exe"), Some(Art::Notes));
+        assert_eq!(for_app(crate::notes::NAME), Some(Art::Notes));
+        assert_eq!(for_app("c:\\windows\\system32\\notepad.exe"), None);
         assert_eq!(for_app("c:\\program files\\windowsapps\\x\\windowsterminal.exe"), Some(Art::Terminal));
         let settings = "shell:appsfolder\\windows.immersivecontrolpanel_cw5n1h2txyewy!microsoft.windows";
         assert_eq!(for_app(settings), Some(Art::Settings));

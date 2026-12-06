@@ -427,6 +427,9 @@ pub fn open(what: &str) {
     if let Some(page) = crate::settings::page_for(what) {
         return crate::settings::show(page);
     }
+    if what == crate::notes::NAME {
+        return crate::notes::show();
+    }
     if crate::takeover::wanted()
         && let Some(place) = crate::files::Place::parse(what)
         && crate::finder::show(&place, "")
@@ -555,6 +558,10 @@ fn dock_window(h: HWND) -> Option<DockWindow> {
     if class_of(h) == "MacSettings" {
         let key = SETTINGS.to_lowercase();
         return Some(DockWindow { hwnd: id, key, name: "Settings".into(), source: SETTINGS.into() });
+    }
+    if class_of(h) == "MacNotes" {
+        let key = crate::notes::NAME.to_string();
+        return Some(DockWindow { hwnd: id, key: key.clone(), name: "Notes".into(), source: key });
     }
     if low == "explorer" || own_program(&path) {
         let folder = matches!(class_of(h).as_str(), "CabinetWClass" | "ExploreWClass") || is_finder(h);
@@ -736,8 +743,8 @@ fn parse_list(text: &str) -> Vec<(String, String)> {
         .map(|(name, what)| (name.trim(), what.trim()))
         .filter(|(name, what)| !name.is_empty() && !what.is_empty())
         .map(|(name, what)| {
-            // An app ID has no folder in it.
-            let what = if what.contains(['\\', '/']) { what.into() } else { format!("shell:AppsFolder\\{what}") };
+            // An app ID has no folder in it, and windows of our own start with an @.
+            let what = if what.contains(['\\', '/']) || what.starts_with('@') { what.into() } else { format!("shell:AppsFolder\\{what}") };
             (name.into(), what)
         })
         .collect()

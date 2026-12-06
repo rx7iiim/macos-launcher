@@ -224,7 +224,7 @@ impl Dock {
             let file = sys::own_picture(name);
             [ICON, ICON * GROW].map(|n| sys::picture(file.as_ref()?, (n * self.scale).round() as u32).ok())
         };
-        // Notepad may be labelled "Untitled" or in another language, so its Mac name works too.
+        // An app may be labelled in another language, so its Mac name works too.
         let names = [Some(i.name.clone()), i.art.map(|a| format!("{a:?}"))];
         if let Some(n) = names.into_iter().flatten().find(|n| sys::own_picture(n).is_some()) {
             i.icons = own(&n);
