@@ -15,6 +15,7 @@ mod icons;
 mod lights;
 mod menus;
 mod notebook;
+mod notes;
 mod notify;
 mod panels;
 mod popup;
@@ -877,6 +878,9 @@ fn main() -> Result<()> {
         && what == "--settings"
     {
         return settings::main(page, rest.iter().any(|a| a == "--quiet"));
+    }
+    if args.first().is_some_and(|a| a == "--notes") {
+        return notes::main(args.iter().any(|a| a == "--quiet"));
     }
     unsafe {
         let _once = CreateMutexW(None, false, w!("Local\\MacMenuBarForWindows"))?;

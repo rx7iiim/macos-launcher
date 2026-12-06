@@ -66,7 +66,7 @@ pub fn is_finder(h: HWND) -> bool {
 
 /// Windows that draw their own lights.
 pub fn is_ours(h: HWND) -> bool {
-    matches!(class_of(h).as_str(), "MacFinder" | "MacSettings")
+    matches!(class_of(h).as_str(), "MacFinder" | "MacSettings" | "MacNotes")
 }
 
 const SETTINGS: &str =
@@ -167,6 +167,9 @@ pub fn target(h: isize) -> Option<Target> {
     }
     if class == "MacSettings" {
         return Some(Target { hwnd: h, pid, name: "System Settings".into(), finder: false });
+    }
+    if class == "MacNotes" {
+        return Some(Target { hwnd: h, pid, name: "Notes".into(), finder: false });
     }
     if low == "explorer" || own_program(&path) {
         return Some(Target { hwnd: h, pid, ..Target::finder() });
