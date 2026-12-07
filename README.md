@@ -30,6 +30,17 @@ The Apps icon in the Dock opens a window with every installed app, a search fiel
 
 Opens from the Apple menu, the Dock, Apps and search. Wi-Fi, Bluetooth, sound, brightness, light or dark appearance, pointer speed, key repeat, the Dock and the Finder are changed right there. Rows with an arrow open the matching page of the Windows settings.
 
+## Notes
+
+Opens from the Notes icon in the Dock or in Apps. Folders are on the left, the list of notes in the middle and the note on the right. Changes are saved as you type.
+
+- **Aa** has the title, heading, body and list styles; the buttons beside it make a checklist or a table. Click a circle to tick it.
+- Right-click a note to pin, duplicate, move or delete it, or drag it onto a folder. Right-click a folder to rename or delete it.
+- Search looks through all folders.
+- Deleted notes go to **Recently Deleted** and stay there until you delete them again, which moves them to the Recycle Bin.
+
+Each note is an RTF file in `Documents\Notes`, which WordPad and Word can open too. Sharing, locking, drawing, tags and iCloud are not there. Notes and folders that you add with another program show up the next time Notes is opened.
+
 ## Dock
 
 The Dock shows Finder, Apps, your Windows taskbar pins, the apps listed in `dock.txt`, any other running app, and the Trash (Recycle Bin). It floats over your windows, which use the full height below the menu bar. The Dock and the menu bar disappear while a movie, game or other window is in full screen. A dot marks a running app. To change the pinned apps, edit `dock.txt` or change the pins on the Windows taskbar, then restart the program. Microsoft Store apps pinned to the taskbar may be missing, because Windows does not keep an ordinary shortcut for them; add those to `dock.txt`.
@@ -38,7 +49,7 @@ Right-click an app for its windows, **Hide** and **Quit**.
 
 ### Icons
 
-Finder, Apps, Trash, Settings, Terminal, Notes (Notepad) and Calculator are drawn by this program in the style of the Mac (`src/art.rs`); they are not Apple's files. Other apps keep their own logo on a rounded tile.
+Finder, Apps, Trash, Settings, Terminal, Notes and Calculator are drawn by this program in the style of the Mac (`src/art.rs`); they are not Apple's files. Other apps keep their own logo on a rounded tile.
 
 Pictures in an `icons` folder replace those drawings. The project does not include any.
 
@@ -86,6 +97,7 @@ This needs Rust and the Visual Studio C++ Build Tools. It can also be built with
 | `src/dock.rs` | The Dock |
 | `src/art.rs` | Dock icon drawings and tiles |
 | `src/lights.rs` | The window buttons |
+| `src/notes.rs`, `src/editor.rs`, `src/notebook.rs` | Notes: the window, its text field and its files |
 | `src/notify.rs` | Notifications |
 | `src/menus.rs` | What each menu contains |
 | `src/panels.rs` | The Wi-Fi, Control Center and clock panels |
