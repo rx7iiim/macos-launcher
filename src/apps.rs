@@ -77,7 +77,7 @@ const KINDS: [(&str, &[&str]); 7] = [
     (
         "Productivity",
         &[
-            "microsoft.office", "word", "excel", "powerpoint", "onenote", "notion", "notepad", "calendar", "chatgpt", "claude",
+            "microsoft.office", "word", "excel", "powerpoint", "onenote", "notion", "notepad", "@notes", "calendar", "chatgpt", "claude",
             "to do", "todo", "sticky", "acrobat", "pdf", "drive", "office",
         ],
     ),
@@ -179,6 +179,13 @@ pub fn refresh(scale: f32) {
             let old: HashMap<String, _> =
                 APPS.lock().unwrap().iter().map(|a| (a.path.clone(), a.icon.clone())).collect();
             let mut v: Vec<App> = list.into_iter().map(|e| app(e, &used, &old)).collect();
+            v.push(App {
+                name: "Notes".into(),
+                path: crate::notes::NAME.into(),
+                kind: kind_of("Notes", crate::notes::NAME),
+                used: 0,
+                icon: old.get(crate::notes::NAME).cloned().flatten(),
+            });
             v.sort_by(|a, b| files::natural(&a.name, &b.name));
             v.dedup_by(|a, b| a.name == b.name && a.path == b.path);
             // Icons that are seen first come first.
@@ -605,6 +612,7 @@ fn act(h: HWND, t: Option<Then>) {
         Some(Then::Open(path)) => {
             match crate::settings::page_for(&path) {
                 Some(page) => crate::settings::show(page),
+                None if path == crate::notes::NAME => crate::notes::show(),
                 None => files::open(h, &path),
             }
             close(h);
