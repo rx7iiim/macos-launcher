@@ -2,113 +2,94 @@
 
 How to build, install and run Menu Bar and Dock from nothing. For what the program does, see [README.md](README.md).
 
-All commands are for PowerShell.
-
-- **Already set up on this PC?** Go to [Build](#3-build).
-- **New PC?** Start at [Requirements](#1-requirements).
+All commands are for PowerShell. Run them from the project folder.
 
 ## 1. Requirements
 
-| What | Notes |
-| --- | --- |
-| Windows 11, 64-bit | The program uses Win32 and Direct2D. |
-| Rust 1.101.0, `x86_64-pc-windows-gnu` | The version this project is built with. Installed in step 2. |
-| `llvm-dlltool.exe` | Comes with the Android NDK. The copy in use is from NDK 27.0.12077973. |
-| `ld.exe` | A renamed copy of `rust-lld.exe`, which comes with Rust. |
-| Disk space | About 1.2 GB for Rust and the tools, and up to 3 GB for `target`. |
-| Internet | For Rust and, on the first build, the crates. |
+Windows 11, 64-bit, up to 3 GB of free space for the build, and one of these two toolchains:
 
-Visual Studio is not needed. The two extra tools replace the parts of it that Rust would otherwise use:
+| | A. Visual Studio (MSVC) | B. Without Visual Studio (GNU) |
+| --- | --- | --- |
+| Rust | `x86_64-pc-windows-msvc`, the usual one | `x86_64-pc-windows-gnu` |
+| Also needs | Visual Studio C++ Build Tools | `llvm-dlltool.exe` and `ld.exe`, set up by hand |
+| Good for | Most people; the simplest setup | PCs without Visual Studio |
 
-- Rust's GNU toolchain has no working `dlltool` of its own, so `.cargo/config.toml` points to LLVM's.
-- GNU `ld` writes a broken import table from the libraries that `llvm-dlltool` makes, and the program then crashes at start. `build.rs` therefore makes the build use LLD. Rust's bundled gcc always runs a program named `ld`, which is why the copy has that name.
+The project is developed with B and Rust 1.101.0. A is Rust's standard setup on Windows, but has not been tested with this project yet.
 
 ## 2. Install the tools
 
-Everything goes under `D:\DevTools-OMEN\rust`:
-
-```text
-D:\DevTools-OMEN\rust
-├── cargo\       CARGO_HOME: cargo, rustc and downloaded crates
-├── rustup\      RUSTUP_HOME: the Rust toolchain
-├── installer\   rustup-init.exe
-└── tools\       llvm-dlltool.exe and ld.exe
-```
-
-To use another folder, change it in every command below **and** in the two project files listed under [Using another tools folder](#using-another-tools-folder).
-
-### 2.1 Set the paths
-
-These last until the PowerShell window is closed. Set them again in each new window you build from.
+First get the code, if you do not have it yet:
 
 ```powershell
-$env:RUSTUP_HOME = 'D:\DevTools-OMEN\rust\rustup'
-$env:CARGO_HOME = 'D:\DevTools-OMEN\rust\cargo'
-$env:PATH = "D:\DevTools-OMEN\rust\cargo\bin;$env:PATH"
-```
-
-### 2.2 Install Rust
-
-```powershell
-New-Item -ItemType Directory -Force D:\DevTools-OMEN\rust\installer, D:\DevTools-OMEN\rust\tools
+git clone https://github.com/rx7iiim/macos-launcher.git
 ```
 
 ```powershell
-Invoke-WebRequest https://static.rust-lang.org/rustup/dist/x86_64-pc-windows-gnu/rustup-init.exe -OutFile D:\DevTools-OMEN\rust\installer\rustup-init.exe
+Set-Location macos-launcher
 ```
+
+### 2.1 Option A: Visual Studio
+
+1. Install the [Visual Studio Build Tools](https://visualstudio.microsoft.com/downloads/) with the **Desktop development with C++** workload.
+2. Install Rust from [rustup.rs](https://rustup.rs) with the default choices.
+3. Open a new PowerShell window and go to [Build](#3-build). No project file needs changing.
+
+### 2.2 Option B: without Visual Studio
+
+These steps use `C:\menubar-tools` as the tools folder. Any folder without spaces in its path will do.
+
+Two tools replace the parts of Visual Studio that Rust would otherwise use:
+
+- Rust's GNU toolchain has no working `dlltool` of its own, so it is pointed at LLVM's.
+- GNU `ld` writes a broken import table from the libraries that `llvm-dlltool` makes, and the program then crashes at start. The build therefore uses LLD. Rust's bundled gcc always runs a program named `ld`, which is why the copy below has that name.
+
+**1. Install Rust** from [rustup.rs](https://rustup.rs), open a new PowerShell window, and add the GNU toolchain:
 
 ```powershell
-D:\DevTools-OMEN\rust\installer\rustup-init.exe -y --default-host x86_64-pc-windows-gnu --default-toolchain 1.101.0 --profile minimal --no-modify-path
+rustup toolchain install 1.101.0-x86_64-pc-windows-gnu --profile minimal
 ```
 
-### 2.3 Add `llvm-dlltool.exe`
-
-Install the Android NDK (in Android Studio: SDK Manager > SDK Tools > NDK), then copy the tool out of it. Change the first path to where your NDK is:
+**2. Use it for this project only:**
 
 ```powershell
-Copy-Item 'D:\DevTools-OMEN\android-sdk\ndk\27.0.12077973\toolchains\llvm\prebuilt\windows-x86_64\bin\llvm-dlltool.exe' D:\DevTools-OMEN\rust\tools\
+rustup override set 1.101.0-x86_64-pc-windows-gnu
 ```
 
-### 2.4 Add `ld.exe`
+**3. Make the tools folder:**
 
 ```powershell
-Copy-Item "$(rustc --print sysroot)\lib\rustlib\x86_64-pc-windows-gnu\bin\rust-lld.exe" D:\DevTools-OMEN\rust\tools\ld.exe
+New-Item -ItemType Directory -Force C:\menubar-tools
 ```
 
-Repeat this step after changing the Rust version, so that the two match.
+**4. Add `llvm-dlltool.exe`.** It comes with the Android NDK (in Android Studio: SDK Manager > SDK Tools > NDK). NDK 27.0.12077973 is known to work. Change the path if your NDK is elsewhere:
 
-### 2.5 Check
+```powershell
+Copy-Item "$env:LOCALAPPDATA\Android\Sdk\ndk\27.0.12077973\toolchains\llvm\prebuilt\windows-x86_64\bin\llvm-dlltool.exe" C:\menubar-tools\
+```
+
+**5. Add `ld.exe`,** a renamed copy of Rust's own `rust-lld.exe`. Repeat this after changing the Rust version:
+
+```powershell
+Copy-Item "$(rustc --print sysroot)\lib\rustlib\x86_64-pc-windows-gnu\bin\rust-lld.exe" C:\menubar-tools\ld.exe
+```
+
+**6. Tell the project where they are:**
+
+```powershell
+Copy-Item .cargo\config.example.toml .cargo\config.toml
+```
+
+If your tools folder is not `C:\menubar-tools`, change both paths in `.cargo\config.toml`. Keep the forward slashes. Git ignores this file, so your paths stay on your PC.
+
+**7. Check:** `host` must be `x86_64-pc-windows-gnu`.
 
 ```powershell
 rustc -vV
 ```
 
-`host` must be `x86_64-pc-windows-gnu`.
-
-```powershell
-Get-ChildItem D:\DevTools-OMEN\rust\tools
-```
-
-Both `ld.exe` and `llvm-dlltool.exe` must be listed.
-
-### Using another tools folder
-
-The tools folder is written into two files. Change both, and keep the forward slashes:
-
-| File | Line |
-| --- | --- |
-| `.cargo/config.toml` | `rustflags = ["-Cdlltool=D:/DevTools-OMEN/rust/tools/llvm-dlltool.exe"]` |
-| `build.rs` | `const TOOLS: &str = "D:/DevTools-OMEN/rust/tools";` |
-
 ## 3. Build
 
-1. If the program is running, right-click the bar and choose **Quit Menu Bar and Dock**, and close any open Finder and System Settings windows. Windows locks a running program, so the build cannot replace it.
-2. Set the paths from [step 2.1](#21-set-the-paths) if this is a new PowerShell window.
-3. Build from the project folder:
-
-```powershell
-Set-Location D:\menubar
-```
+If the program is running, right-click the bar and choose **Quit Menu Bar and Dock**, and close any open Finder and System Settings windows. Windows locks a running program, so the build cannot replace it.
 
 ```powershell
 cargo build --release --locked
@@ -127,7 +108,7 @@ Tests marked as ignored are left out on purpose: they write preview pictures, or
 ## 4. Run
 
 ```powershell
-Start-Process D:\menubar\target\release\menubar.exe
+Start-Process .\target\release\menubar.exe
 ```
 
 The bar appears at the top of the main screen and the Dock at the bottom, and the Windows taskbar is hidden. Starting it a second time does nothing while it runs. Seeing two `menubar.exe` in Task Manager is normal: the Finder is a second process of the same program.
@@ -151,13 +132,13 @@ Left of `=` is the label. Right of it is a program's full path or an app ID. To 
 Get-StartApps
 ```
 
-The `dock.txt` in the project lists the apps of the PC it was written on, so edit it on a new PC. Restart the program after a change.
+The `dock.txt` in the project lists only apps that come with Windows. To keep your own list out of the project, put a `dock.txt` beside `menubar.exe`; that one is used instead. Restart the program after a change.
 
 ### Icons
 
-Put square PNG files in the `icons` folder, named after the Dock label, such as `Docker.png`. `Trash full.png` is shown when the Trash holds something. Restart the program after a change.
+Make an `icons` folder in the project folder, or beside `menubar.exe`, and put square PNG files in it, named after the Dock label, such as `Docker.png`. `Trash full.png` is shown when the Trash holds something. Restart the program after a change.
 
-The folder is optional: without it, the program draws its own icons or uses each app's logo. Git ignores `icons`, so a fresh clone does not have it. The pictures are for personal use only; see `icons/CREDITS.md`.
+The folder is optional: without it, the program draws its own icons or uses each app's logo. Git ignores `icons`, so your pictures stay on your PC.
 
 ### Settings files
 
@@ -169,7 +150,7 @@ The program keeps its choices in small files beside `menubar.exe`:
 | `use-file-explorer.txt` | Folders open in File Explorer, not the Finder. |
 | `finder-view.txt` | The Finder's last view, `icons` or `list`. |
 
-Change these in the program: right-click the Dock's divider, or use System Settings > Desktop & Dock. `cargo clean` deletes them along with the rest of `target`.
+Change these in the program: right-click the Dock's divider, or use System Settings > Desktop & Dock. `cargo clean` deletes them, and a `dock.txt` you put there, along with the rest of `target`.
 
 ### Font
 
@@ -177,10 +158,10 @@ Optional: install SF Pro or Inter. The program uses SF Pro if it is there, then 
 
 ## 6. Start with Windows (optional)
 
-The program does not do this by itself. This adds a shortcut to your Startup folder:
+The program does not do this by itself. Run this from the project folder to add a shortcut to your Startup folder:
 
 ```powershell
-$s = (New-Object -ComObject WScript.Shell).CreateShortcut("$([Environment]::GetFolderPath('Startup'))\Menu Bar and Dock.lnk"); $s.TargetPath = 'D:\menubar\target\release\menubar.exe'; $s.Save()
+$s = (New-Object -ComObject WScript.Shell).CreateShortcut("$([Environment]::GetFolderPath('Startup'))\Menu Bar and Dock.lnk"); $s.TargetPath = "$PWD\target\release\menubar.exe"; $s.Save()
 ```
 
 To undo it:
@@ -205,16 +186,18 @@ The program looks for `dock.txt` and `icons` beside itself, then in the folders 
 
 1. Right-click the bar and choose **Quit Menu Bar and Dock**.
 2. Remove the Startup shortcut, if you made one (step 6).
-3. Delete the project folder and, if nothing else uses it, `D:\DevTools-OMEN\rust`.
+3. Delete the project folder and, if you made one, the tools folder.
 
 ## Troubleshooting
 
 | Problem | Fix |
 | --- | --- |
-| `cargo` is not recognized | Set the paths from step 2.1 in this PowerShell window. |
+| `cargo` is not recognized | Open a new PowerShell window after installing Rust. |
 | Build says access is denied to `menubar.exe` | It is still running. Quit it and close its Finder and System Settings windows. |
-| Error about `dlltool` | `llvm-dlltool.exe` is missing, or `.cargo/config.toml` has the wrong path (step 2.3). |
-| Linking fails, or the program crashes at start | `ld.exe` is missing, or `build.rs` has the wrong path (step 2.4). |
+| "error calling dlltool 'dlltool.exe': program not found", or "The GNU toolchain needs .cargo/config.toml" | Do step 6 of option B, or use option A. |
+| Another error about `dlltool` | `llvm-dlltool.exe` is missing, or `.cargo/config.toml` has the wrong path (option B, steps 4 and 6). |
+| `link.exe` not found | The Visual Studio C++ Build Tools are missing (option A, step 1). |
+| "There is no ld.exe in MENUBAR_TOOLS" | `ld.exe` is missing, or `.cargo/config.toml` has the wrong path (option B, steps 5 and 6). |
 | The taskbar is still hidden after the program ended | Start the program again and quit it normally, or run `Stop-Process -Name explorer`; Windows starts Explorer again. |
 | An app from `dock.txt` is missing | Check the path or app ID, then restart the program. |
 | Menus or window buttons do nothing in one app | The app runs as administrator; the program cannot control it. |

@@ -1,0 +1,11 @@
+# Only for building with Rust's GNU toolchain, without Visual Studio; see setup.md.
+# Copy this file to config.toml (git ignores it) and change both paths to your
+# tools folder. Keep the forward slashes, and use a path without spaces.
+
+# The Rust GNU toolchain has no working dlltool of its own, so point it at LLVM's.
+[target.x86_64-pc-windows-gnu]
+rustflags = ["-Cdlltool=C:/menubar-tools/llvm-dlltool.exe"]
+
+# The folder that holds ld.exe, a copy of Rust's rust-lld.exe. build.rs reads this.
+[env]
+MENUBAR_TOOLS = "C:/menubar-tools"

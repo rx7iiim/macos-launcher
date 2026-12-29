@@ -3,6 +3,7 @@ name = "menubar"
 version = "0.1.0"
 edition = "2024"
 description = "A macOS-style menu bar for Windows"
+license = "MIT"
 
 [dependencies.windows]
 version = "0.101.0"

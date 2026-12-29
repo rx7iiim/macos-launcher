@@ -40,9 +40,9 @@ Right-click an app for its windows, **Hide** and **Quit**.
 
 Finder, Apps, Trash, Settings, Terminal, Notes (Notepad) and Calculator are drawn by this program in the style of the Mac (`src/art.rs`); they are not Apple's files. Other apps keep their own logo on a rounded tile.
 
-The pictures in `icons` replace those drawings. They come from macosicons.com, for personal use; see `icons/CREDITS.md`.
+Pictures in an `icons` folder replace those drawings. The project does not include any.
 
-To use another picture, put a square PNG in the `icons` folder, named after the label in the Dock, such as `Finder.png` or `Brave.png`. `Trash full.png` is shown when the Trash holds something. Then restart the program.
+To use another picture, put a square PNG in an `icons` folder beside the program or in the project folder, named after the label in the Dock, such as `Finder.png` or `Brave.png`. `Trash full.png` is shown when the Trash holds something. Then restart the program.
 
 The Windows taskbar is hidden while the Dock runs and returns when you quit. To keep both, right-click Apps or the divider and choose **Show Windows Taskbar**; the choice is remembered. If the program is ended from Task Manager, the taskbar stays hidden: start the program again and quit normally, or restart Windows Explorer.
 
@@ -65,15 +65,12 @@ San Francisco is not included. The bar uses SF Pro if it is installed, then Inte
 ## Build
 
 ```powershell
-$env:RUSTUP_HOME = 'D:\DevTools-OMEN\rust\rustup'
-$env:CARGO_HOME = 'D:\DevTools-OMEN\rust\cargo'
-$env:PATH = "D:\DevTools-OMEN\rust\cargo\bin;$env:PATH"
-cargo build --release
+cargo build --release --locked
 ```
 
-Quit the bar first, since Windows locks a running program. The result is `target\release\menubar.exe`.
+The result is `target\release\menubar.exe`. Quit the bar first, since Windows locks a running program.
 
-This PC has no Visual Studio linker, so the build uses two tools in `D:\DevTools-OMEN\rust\tools`: `llvm-dlltool.exe` (copied from the Android NDK) and `ld.exe` (a copy of Rust's `rust-lld.exe`). `.cargo/config.toml` and `build.rs` point to them.
+This needs Rust and the Visual Studio C++ Build Tools. It can also be built without Visual Studio, using Rust's GNU toolchain and two extra tools. [setup.md](setup.md) explains both, and how to configure the program.
 
 ## Code
 
@@ -99,3 +96,7 @@ This PC has no Visual Studio linker, so the build uses two tools in `D:\DevTools
 | `src/gfx.rs` | Direct2D and text |
 
 Sizes are constants at the top of `src/main.rs`; `BAR_H` is the bar height.
+
+## License
+
+[MIT](LICENSE). This project is not affiliated with Apple or Microsoft.
